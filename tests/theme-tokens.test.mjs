@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, extname } from 'node:path'
+import { join, extname, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const ROOT = new URL('../', import.meta.url)
+const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const SCAN_DIRS = ['app', 'components', 'lib']
 const COMPONENT_EXTENSIONS = new Set(['.tsx', '.ts'])
 
@@ -23,11 +24,11 @@ test('components do not hardcode theme-sensitive hex colors', () => {
   const hardcodedUtility = /(?:text|bg|border)-\[#[0-9a-fA-F]{3,8}\]/
 
   for (const dir of SCAN_DIRS) {
-    for (const file of walk(new URL(`${dir}/`, ROOT).pathname)) {
+    for (const file of walk(join(ROOT, dir))) {
       const source = readFileSync(file, 'utf8')
       source.split(/\r?\n/).forEach((line, index) => {
         if (hardcodedUtility.test(line)) {
-          offenders.push(`${file.replace(ROOT.pathname, '')}:${index + 1}: ${line.trim()}`)
+          offenders.push(`${relative(ROOT, file)}:${index + 1}: ${line.trim()}`)
         }
       })
     }
@@ -37,9 +38,9 @@ test('components do not hardcode theme-sensitive hex colors', () => {
 })
 
 test('dashboard hero and navbar surfaces use theme-aware tokens', () => {
-  const globals = readFileSync(new URL('../app/globals.css', import.meta.url), 'utf8')
-  const dashboard = readFileSync(new URL('../components/Dashboard.tsx', import.meta.url), 'utf8')
-  const navbar = readFileSync(new URL('../components/Navbar.tsx', import.meta.url), 'utf8')
+  const globals = readFileSync(join(ROOT, 'app/globals.css'), 'utf8')
+  const dashboard = readFileSync(join(ROOT, 'components/Dashboard.tsx'), 'utf8')
+  const navbar = readFileSync(join(ROOT, 'components/Navbar.tsx'), 'utf8')
 
   assert.match(globals, /--surface:\s*#ffffff/)
   assert.match(globals, /@media \(prefers-color-scheme: dark\)[\s\S]*--surface:\s*#241d18/)
@@ -57,11 +58,11 @@ test('opacity modifiers are not applied to semantic color tokens', () => {
   const pattern = new RegExp(`\\b(?:bg|text|border|ring|divide|from|via|to)-${semantic}/\\d{1,3}\\b`)
 
   for (const dir of SCAN_DIRS) {
-    for (const file of walk(new URL(`${dir}/`, ROOT).pathname)) {
+    for (const file of walk(join(ROOT, dir))) {
       const source = readFileSync(file, 'utf8')
       source.split(/\r?\n/).forEach((line, index) => {
         const match = line.match(pattern)
-        if (match) offenders.push(`${file.replace(ROOT.pathname, '')}:${index + 1}: ${match[0]}`)
+        if (match) offenders.push(`${relative(ROOT, file)}:${index + 1}: ${match[0]}`)
       })
     }
   }
@@ -74,11 +75,11 @@ test('no cold slate/gray accents remain outside intentional dark overlays', () =
   const pattern = /\b(?:text|border|ring|divide|from|via|to)-(?:slate|gray|zinc|neutral)-\d{2,3}\b/
 
   for (const dir of SCAN_DIRS) {
-    for (const file of walk(new URL(`${dir}/`, ROOT).pathname)) {
+    for (const file of walk(join(ROOT, dir))) {
       const source = readFileSync(file, 'utf8')
       source.split(/\r?\n/).forEach((line, index) => {
         const match = line.match(pattern)
-        if (match) offenders.push(`${file.replace(ROOT.pathname, '')}:${index + 1}: ${match[0]}`)
+        if (match) offenders.push(`${relative(ROOT, file)}:${index + 1}: ${match[0]}`)
       })
     }
   }
