@@ -6,7 +6,7 @@ services:
     container_name: baby-feed
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3000:3000"
+      - "3000:3000"
     # 限制容器内存，防止 OOM 影响宿主机。
     # 实测稳态 RSS 约 85–115 MB，但冷启动峰值可达 ~230 MB（加载路由清单与
     # Prisma 客户端）；上限低于峰值会在启动瞬间被 OOM kill，因此留出余量。
