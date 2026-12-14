@@ -333,6 +333,7 @@ README 只保留普通用户需要了解的内容，部署和开发细节见：
 | 文档 | 内容 |
 |---|---|
 | [HTTP API 文档](docs/HTTP_REQUESTS.md) | 认证方式、全部端点、字段、返回结构和示例 |
+| [开发与发布](docs/开发与发布.md) | 本地开发、分支提交、测试和服务器发布流程 |
 | [Webhook 文档](docs/WEBHOOKS.md) | 事件、签名、消息格式和接收端示例 |
 | [Webhook 部署指南](docs/WEBHOOK_SETUP.md) | Webhook 运行、验证与排错 |
 | [技术栈与数据模型](docs/TECH_STACK.md) | 技术选型、数据模型和认证设计 |
