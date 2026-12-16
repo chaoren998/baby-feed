@@ -1,4 +1,5 @@
 'use client'
+import RecordClock,{dayText,localOf} from '@/components/RecordClock'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -9,10 +10,8 @@ import {
   Clock3,
   Loader2,
   MessageSquarePlus,
-  Pause,
   PenLine,
   Play,
-  RotateCcw,
   Timer,
 } from 'lucide-react'
 import FeedingRecordFields from '@/components/FeedingRecordFields'
@@ -45,6 +44,7 @@ import {
 } from './record-types'
 
 interface Props {
+  onAdjustTimer:(value:string)=>void
   type: ComposerRecordType
   babies: BabyOption[]
   draft: ComposerDraft
@@ -52,8 +52,6 @@ interface Props {
   timerNow: number
   onChange: (patch: DraftPatch, markDirty?: boolean) => void
   onSaved: (record: SavedRecord) => void
-  onStartBreastTimer: (side: 'left' | 'right', babyId: string) => void
-  onSwitchBreastSide: () => void
   onStartSleepTimer: (babyId: string) => void | Promise<void>
   onCancelSleepTimer: () => void | Promise<void>
   onFinishTimer: () => void
@@ -70,14 +68,6 @@ function formatElapsed(totalSeconds: number) {
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
   }
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-}
-
-function getBreastTimerSeconds(timer: Extract<ActiveRecordTimer, { kind: 'breast' }>, now: number) {
-  const liveSeconds = Math.max(0, Math.floor((now - timer.startedAt) / 1000))
-  return {
-    left: timer.leftSeconds + (timer.side === 'left' ? liveSeconds : 0),
-    right: timer.rightSeconds + (timer.side === 'right' ? liveSeconds : 0),
-  }
 }
 
 function getRelativeTimeLabel(value: string) {
@@ -110,7 +100,7 @@ function buildSummary(type: ComposerRecordType, draft: ComposerDraft) {
     case 'BREAST_MILK_BOTTLE': return `瓶喂母乳 · ${draft.breastMilkAmount}ml`
     case 'FORMULA': return `奶粉 · ${draft.formulaAmount}ml`
     case 'SOLID_FOOD': return `辅食 · ${draft.solidFoodName}`
-    case 'DIAPER': return `尿布 · ${draft.diaperType === 'PEE' ? '小便' : draft.diaperType === 'POOP' ? '大便' : '都有'}`
+    case 'DIAPER': return `尿布 · ${draft.diaperType === 'PEE' ? '嘘嘘' : draft.diaperType === 'POOP' ? '臭臭' : '都有'}`
     case 'SLEEP': return '睡眠记录'
     case 'AD_VITAMIN': {
       const supplements = [draft.adGiven ? 'AD' : null, draft.vitaminDGiven ? '维生素D' : null].filter(Boolean)
@@ -135,20 +125,17 @@ export default function RecordComposerEditor({
   timerNow,
   onChange,
   onSaved,
-  onStartBreastTimer,
-  onSwitchBreastSide,
   onStartSleepTimer,
   onCancelSleepTimer,
-  onFinishTimer,
+  onFinishTimer,onAdjustTimer,
   sleepTimerBusy = false,
   sleepTimerError = '',
 }: Props) {
   const [loading, setLoading] = useState(false)
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [submitError, setSubmitError] = useState('')
-  const [timeOpen, setTimeOpen] = useState(false)
   const [notesOpen, setNotesOpen] = useState(Boolean(draft.notes))
-  const [timerMode, setTimerMode] = useState<'timer' | 'manual'>('manual')
+  const [timerMode, setTimerMode] = useState<'timer' | 'manual'>(draft.backfill||draft.editingRecordId||draft.feedingEnd?'manual':'timer')
   const [vaccineSuggestions, setVaccineSuggestions] = useState<VaccineSuggestion[]>([])
   const [vaccineSuggestionsLoading, setVaccineSuggestionsLoading] = useState(false)
   const [selectedVaccineSuggestionKey, setSelectedVaccineSuggestionKey] = useState('')
@@ -160,8 +147,7 @@ export default function RecordComposerEditor({
     setSubmitAttempted(false)
     setSubmitError('')
     setNotesOpen(type === 'CUSTOM' || Boolean(draft.notes))
-    setTimeOpen(type === 'MEMO' || type === 'CUSTOM')
-    setTimerMode('manual')
+    setTimerMode(draft.backfill||draft.editingRecordId||draft.feedingEnd?'manual':'timer')
     // Draft values are intentionally sampled only when entering a record type.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type])
@@ -234,11 +220,12 @@ export default function RecordComposerEditor({
 
   const validationMessage = useMemo(() => {
     if (!draft.babyId) return '请先选择宝宝'
+    if(type==='SLEEP'&&!draft.sleepEndTime)return '请选择醒来时间'
     if (kind === 'feeding') return getFeedingValidationMessage(type as FeedingType, feedingValues)
     if (kind === 'health') return getHealthFieldValidationMessage(type as HealthType, healthValues)
     if (!draft.memoTitle.trim()) return '请输入备忘标题'
     return ''
-  }, [draft.babyId, draft.memoTitle, feedingValues, healthValues, kind, type])
+  }, [draft.babyId, draft.memoTitle, draft.sleepEndTime, feedingValues, healthValues, kind, type])
 
   const update = (patch: DraftPatch) => onChange(patch)
 
@@ -306,6 +293,12 @@ export default function RecordComposerEditor({
         }
       }
 
+      if(type==='SLEEP'){
+        const res=await fetch(`/api/health?babyId=${encodeURIComponent(draft.babyId)}&date=${draft.sleepStartTime.slice(0,10)}&type=SLEEP`)
+        if(res.ok){const rows=await res.json();const conflict=rows.find((row:{id:string;sleepStartTime:string;sleepEndTime:string|null})=>row.id!==draft.editingRecordId&&row.sleepStartTime&&Date.parse(row.sleepStartTime)<Date.parse(toBeijingISO(draft.sleepEndTime))&&(!row.sleepEndTime||Date.parse(row.sleepEndTime)>Date.parse(toBeijingISO(draft.sleepStartTime))))
+          if(conflict)throw new Error(`与 ${formatBeijingTime(conflict.sleepStartTime)} 开始的睡眠重叠，请核对时间。`)
+        }
+      }
       const response = await fetch(endpoint, {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -325,7 +318,7 @@ export default function RecordComposerEditor({
         id: result.id,
         kind,
         babyId: draft.babyId,
-        summary: isClosingOngoingSleep ? '已结束睡眠' : buildSummary(type, draft),
+        summary: (draft.backfill ? dayText((type==='SLEEP'?draft.sleepStartTime:draft.eventTime).slice(0,10))+' '+(type==='SLEEP'?draft.sleepStartTime:draft.eventTime).slice(11)+' · ':'')+(isClosingOngoingSleep ? '已结束睡眠' : buildSummary(type, draft)),
         isUpdate: isClosingOngoingSleep,
       })
     } catch (error) {
@@ -336,28 +329,25 @@ export default function RecordComposerEditor({
   }
 
   const isClosingOngoingSleep = type === 'SLEEP' && Boolean(draft.editingRecordId)
-  const activeBreastTimer = timer?.kind === 'breast' && timer.babyId === draft.babyId ? timer : null
-  const activeSleepTimer = !isClosingOngoingSleep && timer?.kind === 'sleep' && timer.babyId === draft.babyId ? timer : null
-  const breastTimerValues = activeBreastTimer ? getBreastTimerSeconds(activeBreastTimer, timerNow) : null
+  const activeSleepTimer = !draft.backfill && !isClosingOngoingSleep && timer?.kind === 'sleep' && timer.babyId === draft.babyId ? timer : null
   const sleepElapsed = activeSleepTimer ? Math.floor((timerNow - activeSleepTimer.startedAt) / 1000) : 0
-  const timerIsRunningForThisType = (type === 'BREAST_MILK' && Boolean(activeBreastTimer)) || (type === 'SLEEP' && Boolean(activeSleepTimer))
-  const isLiveTimerMode = (type === 'BREAST_MILK' || (type === 'SLEEP' && !isClosingOngoingSleep)) && timerMode === 'timer'
+  const timerIsRunningForThisType = (type === 'SLEEP' && Boolean(activeSleepTimer))
+  const isLiveTimerMode = !draft.backfill && !draft.feedingEnd && (type === 'SLEEP' && !isClosingOngoingSleep) && timerMode === 'timer'
   const showFormActions = !timerIsRunningForThisType && !isLiveTimerMode
 
   const renderTimerChoice = () => {
-    if ((type !== 'BREAST_MILK' && type !== 'SLEEP') || timerIsRunningForThisType || isClosingOngoingSleep) return null
-    const isBreast = type === 'BREAST_MILK'
+    if (type !== 'SLEEP' || timerIsRunningForThisType || isClosingOngoingSleep || draft.backfill || draft.feedingEnd) return null
     const choices = [
       {
         mode: 'timer' as const,
-        title: isBreast ? '实时计时' : '现在入睡',
-        description: isBreast ? '边喂边记' : '开始计时',
+        title: '现在入睡',
+        description: '开始计时',
         icon: Timer,
       },
       {
         mode: 'manual' as const,
-        title: isBreast ? '补记时长' : '补记睡眠',
-        description: isBreast ? '事后填写' : '填写起止',
+        title: '补记睡眠',
+        description: '填写起止',
         icon: PenLine,
       },
     ]
@@ -377,12 +367,12 @@ export default function RecordComposerEditor({
                 aria-checked={selected}
                 onClick={() => setTimerMode(choice.mode)}
                 className={`relative flex min-h-[68px] items-center gap-2.5 rounded-lg border py-2 pl-2.5 pr-7 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 ${selected
-                  ? isBreast ? 'border-pink-300 bg-pink-50/70' : 'border-plum-300 bg-plum-50/70'
+                  ? 'border-plum-300 bg-plum-50/70'
                   : 'border-border-strong bg-white hover:border-border-strong hover:bg-surface-muted'
                 }`}
               >
                 <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${selected
-                    ? isBreast ? 'bg-white text-pink-600' : 'bg-white text-plum-600'
+                    ? 'bg-white text-plum-600'
                     : 'bg-surface-sunken text-foreground-soft'
                   }`}>
                   <ChoiceIcon size={17} aria-hidden="true" />
@@ -391,7 +381,7 @@ export default function RecordComposerEditor({
                   <span className="block text-sm font-semibold text-foreground">{choice.title}</span>
                   <span className="mt-0.5 block truncate text-xs text-foreground-soft">{choice.description}</span>
                 </span>
-                {selected ? <CircleCheck size={16} className={`absolute right-2 top-2 ${isBreast ? 'text-pink-600' : 'text-plum-600'}`} aria-hidden="true" /> : null}
+                {selected ? <CircleCheck size={16} className={`absolute right-2 top-2 ${'text-plum-600'}`} aria-hidden="true" /> : null}
               </button>
             )
           })}
@@ -400,47 +390,9 @@ export default function RecordComposerEditor({
     )
   }
 
-  const renderBreastTimer = () => {
-    if (!activeBreastTimer || !breastTimerValues) {
-      return (
-        <div className="rounded-lg border border-pink-100 bg-pink-50/60 p-4">
-          <p className="text-sm font-medium text-foreground">从哪一侧开始？</p>
-          <p className="mt-1 text-sm text-foreground-soft">计时会在切换页面或刷新后继续保留。</p>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => onStartBreastTimer('left', draft.babyId)} className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-pink-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-pink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2">
-              <Play size={17} />左侧开始
-            </button>
-            <button type="button" onClick={() => onStartBreastTimer('right', draft.babyId)} className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-pink-200 bg-white px-4 text-sm font-semibold text-pink-700 transition-colors hover:bg-pink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2">
-              <Play size={17} />右侧开始
-            </button>
-          </div>
-        </div>
-      )
-    }
-
-    return (
-      <div className="rounded-lg border border-pink-200 bg-pink-50/70 p-4">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-pink-800">正在计时 · {activeBreastTimer.side === 'left' ? '左侧' : '右侧'}</p>
-            <p className="mt-1 font-mono text-3xl font-semibold tabular-nums text-foreground">{formatElapsed(activeBreastTimer.side === 'left' ? breastTimerValues.left : breastTimerValues.right)}</p>
-          </div>
-          <div className="text-right text-xs leading-5 text-foreground-soft">
-            <p>左侧 {formatElapsed(breastTimerValues.left)}</p>
-            <p>右侧 {formatElapsed(breastTimerValues.right)}</p>
-          </div>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <button type="button" onClick={onSwitchBreastSide} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-pink-200 bg-white px-3 text-sm font-medium text-pink-700 hover:bg-pink-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500">
-            <RotateCcw size={16} />切换到{activeBreastTimer.side === 'left' ? '右侧' : '左侧'}
-          </button>
-          <button type="button" onClick={() => { onFinishTimer(); setTimerMode('manual') }} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
-            <Pause size={16} />完成计时
-          </button>
-        </div>
-      </div>
-    )
-  }
+  useEffect(() => {
+    if (activeSleepTimer && timerMode !== 'timer') setTimerMode('timer')
+  }, [activeSleepTimer, timerMode])
 
   const renderSleepTimer = () => {
     if (!activeSleepTimer) {
@@ -466,9 +418,10 @@ export default function RecordComposerEditor({
     return (
       <div className="rounded-lg border border-plum-200 bg-plum-50/70 p-4 text-center">
         <p className="text-sm font-medium text-plum-800">
-          宝宝正在睡 · {formatBeijingTime(new Date(activeSleepTimer.startedAt).toISOString())}入睡
+          宝宝正在睡
         </p>
         <p className="mt-2 font-mono text-3xl font-semibold tabular-nums text-foreground">{formatElapsed(sleepElapsed)}</p>
+        <div className="mt-3"><RecordClock label="入睡时间" value={localOf(activeSleepTimer.startedAt)} onChange={onAdjustTimer} disabled={sleepTimerBusy}/></div>
         {sleepTimerError ? (
           <p role="alert" className="mt-2 text-xs text-red-600">{sleepTimerError}</p>
         ) : null}
@@ -489,7 +442,6 @@ export default function RecordComposerEditor({
 
   const renderFields = () => {
     if (kind === 'feeding') {
-      if (type === 'BREAST_MILK' && (activeBreastTimer || timerMode === 'timer')) return renderBreastTimer()
       return (
         <FeedingRecordFields
           type={type as FeedingType}
@@ -499,8 +451,8 @@ export default function RecordComposerEditor({
           setters={{
             setType: () => {},
             setBreastMode: () => {},
-            setLeftBreastDuration: value => update({ leftBreastDuration: value }),
-            setRightBreastDuration: value => update({ rightBreastDuration: value }),
+            setLeftBreastDuration: value => update({ leftBreastDuration: value, measuredSeconds: undefined }),
+            setRightBreastDuration: value => update({ rightBreastDuration: value, measuredSeconds: undefined }),
             setBreastMilkAmount: value => update({ breastMilkAmount: value }),
             setFormulaAmount: value => update({ formulaAmount: value }),
             setSolidFoodName: value => update({ solidFoodName: value }),
@@ -511,7 +463,7 @@ export default function RecordComposerEditor({
     }
 
     if (kind === 'health') {
-      if (type === 'SLEEP' && (activeSleepTimer || timerMode === 'timer')) return renderSleepTimer()
+      if (type === 'SLEEP' && (activeSleepTimer || isLiveTimerMode)) return renderSleepTimer()
       return (
         <HealthRecordFields
           type={type as HealthType}
@@ -566,23 +518,20 @@ export default function RecordComposerEditor({
     <form ref={formRef} onSubmit={handleSubmit} className="record-composer flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-5 pt-5 sm:px-6">
         <div className="mx-auto max-w-xl">
-          {babies.length > 1 ? (
+          {babies.length > 1 && !timerIsRunningForThisType && !isClosingOngoingSleep && !draft.feedingEnd ? (
             <div className="mb-5">
               <label htmlFor="composer-baby" className="mb-1.5 block text-sm font-medium text-foreground-soft">记录宝宝</label>
               <select id="composer-baby" value={draft.babyId} onChange={event => update({ babyId: event.target.value })} className="min-h-12 w-full rounded-lg border border-border-strong bg-white py-2 pl-3.5 pr-10 text-base font-medium text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100">
-                {babies.map(baby => <option key={baby.id} value={baby.id}>{baby.name}</option>)}
+                {babies.map(baby => <option key={baby.id} value={baby.id} disabled={baby.role==='VIEWER'}>{baby.name}{baby.role==='VIEWER'?'（只读）':''}</option>)}
               </select>
             </div>
           ) : null}
 
           {renderTimerChoice()}
 
-          {isClosingOngoingSleep ? (
-            <div className="mb-4 rounded-lg border border-plum-200 bg-plum-50/70 px-3 py-2 text-xs text-plum-800">
-              正在结束本次入睡记录，确认起止时间后保存即可闭合计时。
-            </div>
-          ) : null}
-
+          {showFormActions && kind!=='memo' && type!=='SLEEP'&&<div className="mb-3">
+            <RecordClock label={type==='DIAPER'?'更换时间':type==='SOLID_FOOD'?'进食时间':kind==='feeding'?'开始时间':'记录时间'} value={draft.eventTime} onChange={v=>update({eventTime:v})}/>
+          </div>}
           <div className="composer-fields">
             {renderFields()}
           </div>
@@ -590,32 +539,10 @@ export default function RecordComposerEditor({
           {showFormActions ? (
             <div className="mt-5 border-t border-border-soft pt-4">
               {kind === 'memo' ? (
-                <div>
-                  <label htmlFor="composer-event-time" className="mb-1.5 flex items-center gap-2 text-sm font-medium text-foreground-soft">
-                    <Clock3 size={17} aria-hidden="true" />备忘时间
-                  </label>
-                  <input id="composer-event-time" type="datetime-local" value={draft.eventTime} onChange={event => update({ eventTime: event.target.value })} className="min-h-12 w-full rounded-lg border border-border-strong bg-white px-3.5 text-base text-foreground outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
-                </div>
+                <RecordClock label="备忘时间" future value={draft.eventTime} onChange={v=>update({eventTime:v})}/>
               ) : (
                 <>
-                  {type !== 'CUSTOM' ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <button type="button" onClick={() => setNotesOpen(current => !current)} aria-expanded={notesOpen} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-foreground-soft hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-                        <MessageSquarePlus size={17} />{notesOpen ? '收起备注' : '添加备注'}
-                      </button>
-                      <button type="button" onClick={() => setTimeOpen(current => !current)} aria-expanded={timeOpen} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-foreground-soft hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-                        <Clock3 size={17} />记录时间：{getRelativeTimeLabel(draft.eventTime)}<ChevronDown size={15} className={`transition-transform ${timeOpen ? 'rotate-180' : ''}`} />
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {timeOpen ? (
-                    <div className="mt-3">
-                      <label htmlFor="composer-event-time" className="mb-1.5 block text-sm font-medium text-foreground-soft">记录时间</label>
-                      <input id="composer-event-time" type="datetime-local" value={draft.eventTime} onChange={event => update({ eventTime: event.target.value })} className="min-h-12 w-full rounded-lg border border-border-strong bg-white px-3.5 text-base text-foreground outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
-                    </div>
-                  ) : null}
-
+                  {type !== 'CUSTOM' ? <button type="button" onClick={()=>setNotesOpen(v=>!v)} aria-expanded={notesOpen} className="flex min-h-11 items-center gap-1.5 text-sm text-foreground-soft"><MessageSquarePlus size={17}/>{notesOpen?'收起备注':'添加备注'}</button>:null}
                   {notesOpen ? (
                     <div className="mt-3">
                       <label htmlFor="composer-notes" className="mb-1.5 block text-sm font-medium text-foreground-soft">备注 <span className="font-normal text-foreground-muted">（可选）</span></label>

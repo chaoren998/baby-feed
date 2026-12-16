@@ -1,4 +1,5 @@
 'use client'
+import RecordClock from '@/components/RecordClock'
 
 import { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
@@ -78,15 +79,7 @@ export default function MemoFormModal({ memo, onSave, onCancel, saving }: Props)
 
           {/* Scheduled time */}
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
-              备忘时间 <span className="text-red-400">*</span>
-            </label>
-            <input
-              type="datetime-local"
-              value={scheduledAt}
-              onChange={(e) => setScheduledAt(e.target.value)}
-              className="w-full rounded-xl border border-border-strong bg-surface-muted px-3.5 py-2.5 text-sm text-foreground outline-none transition focus:border-brand-300 focus:bg-white focus:ring-2 focus:ring-brand-100"
-            />
+            <RecordClock label="备忘时间" value={scheduledAt} onChange={setScheduledAt} future/>
           </div>
 
           {/* Content */}

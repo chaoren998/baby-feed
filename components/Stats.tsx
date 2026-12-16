@@ -28,7 +28,7 @@ import { formatNightDateLabel, formatSleepDuration, summarizeSleepCycleDays, typ
 import { pickAxisTicks } from '@/lib/chart-axis'
 import { formatSleepLabel, pickSleepLabelStyle, sleepBarSlotWidth, sleepLabelFontSize } from '@/lib/sleep-chart-labels'
 import { generateWHOCurve } from '@/lib/who-growth-standards'
-import { getBeijingToday, formatBeijingTime, formatDurationChinese } from '@/lib/time'
+import { getBeijingToday, formatBeijingTime, formatDurationChinese, calculateBeijingAge } from '@/lib/time'
 import { buildVaccineProgressGroups } from '@/lib/vaccine-progress'
 import { buildBreastDailyRows, formatBreastDuration } from '@/lib/breast-trend'
 
@@ -1006,16 +1006,7 @@ export default function StatsComponent({
     return Math.floor((now.getTime() - birth.getTime()) / (1000 * 60 * 60 * 24))
   })()
 
-  const babyAgeLabel = (() => {
-    if (babyAgeDays === null) return null
-    if (babyAgeDays < 30) return `${babyAgeDays}天`
-    const months = Math.floor(babyAgeDays / 30)
-    const remainDays = babyAgeDays % 30
-    if (months < 12) return remainDays > 0 ? `${months}个月${remainDays}天` : `${months}个月`
-    const years = Math.floor(months / 12)
-    const remainMonths = months % 12
-    return remainMonths > 0 ? `${years}岁${remainMonths}个月` : `${years}岁`
-  })()
+  const babyAgeLabel = stats?.babyBirthDate ? calculateBeijingAge(stats.babyBirthDate).split(' · ')[0] : null
 
   // AD consecutive streak (from today backwards)
   const adConsecutiveStreak = (() => {
@@ -1890,7 +1881,7 @@ export default function StatsComponent({
                       <h2 id="period-overview-title" className="text-sm font-bold text-foreground">{stats.baby.name}的周期概览</h2>
                       <p className="mt-0.5 text-xs text-foreground-muted">
                         {babyAgeLabel ? `当前月龄 ${babyAgeLabel}` : '当前统计数据'}
-                        {babyAgeDays !== null ? ` · ${babyAgeDays}天` : ''}
+                        {babyAgeDays !== null ? ` · 已满${babyAgeDays}天` : ''}
                       </p>
                     </div>
                   </div>
@@ -1901,7 +1892,7 @@ export default function StatsComponent({
                     { label: '喂养总次数', value: `${stats.totalStats.totalFeedings}`, unit: '次' },
                     { label: '奶量总计', value: `${totalMilkAmount}`, unit: 'ml' },
                     { label: '日均睡眠', value: avgSleepMinutes > 0 ? formatDurationChinese(avgSleepMinutes, true) : '-', unit: '' },
-                    { label: '尿布记录', value: `${totalPeeCount + totalPoopCount}`, unit: '次' },
+                    { label: '尿布记录', value: `${stats.lastDays.reduce((n,d)=>n+d.diaperCount,0)}`, unit: '次' },
                   ].map(item => (
                     <div key={item.label} className="min-w-0 bg-surface px-3 py-3">
                       <p className="text-[11px] font-medium text-foreground-muted">{item.label}</p>

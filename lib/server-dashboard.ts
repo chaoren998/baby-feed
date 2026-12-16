@@ -12,6 +12,9 @@ export interface PreloadedDashboardFeedingRecord {
   startTime: string
   leftBreastDuration: number | null
   rightBreastDuration: number | null
+  leftBreastSeconds: number | null
+  rightBreastSeconds: number | null
+  lastBreastSide: string | null
   breastMilkAmount: number | null
   formulaAmount: number | null
   solidFoodName: string | null
@@ -36,6 +39,10 @@ export interface PreloadedDashboardHealthRecord {
   vaccineTotalDoses: number | null
   diaperType: string | null
   diaperStatus: string | null
+  stoolColor: string | null
+  stoolShapes: string | null
+  stoolAmount: string | null
+  diaperRash: boolean | null
   adGiven: boolean | null
   vitaminDGiven: boolean | null
   customName: string | null
@@ -62,6 +69,7 @@ export interface PreloadedDashboardData {
   initialTodayRecords: PreloadedDashboardFeedingRecord[]
   initialTodayHealthRecords: PreloadedDashboardHealthRecord[]
   initialRecentMemos: PreloadedDashboardMemo[]
+  recentCare?: { breast?: string; formula?: string; wake?: string; diaper?: string }
   initialQuickRecordKeys: QuickRecordKey[]
 }
 
@@ -107,7 +115,7 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
   const threeDaysAgo = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000)
   const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000)
 
-  const [feedingRecords, healthRecords, recentMemos] = await Promise.all([
+  const [feedingRecords, healthRecords, recentMemos, lastBreast, lastFormula, lastSleep, lastDiaper] = await Promise.all([
     prisma.feedingRecord.findMany({
       where: {
         babyId: initialSelectedBabyId,
@@ -120,6 +128,9 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
         startTime: true,
         leftBreastDuration: true,
         rightBreastDuration: true,
+        leftBreastSeconds: true,
+        rightBreastSeconds: true,
+        lastBreastSide: true,
         breastMilkAmount: true,
         formulaAmount: true,
         solidFoodName: true,
@@ -149,6 +160,10 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
         vaccineTotalDoses: true,
         diaperType: true,
         diaperStatus: true,
+        stoolColor: true,
+        stoolShapes: true,
+        stoolAmount: true,
+        diaperRash: true,
         adGiven: true,
         vitaminDGiven: true,
         customName: true,
@@ -179,9 +194,32 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
         completedAt: true,
       },
     }),
+    // 最近一次按分类跨日查询，今日累计仍使用当日数据。
+    prisma.feedingRecord.findFirst({
+      where: { babyId: initialSelectedBabyId, type: { in: ['BREAST_MILK', 'BREAST_MILK_BOTTLE'] }, startTime: { lte: now } },
+      orderBy: { startTime: 'desc' }, select: { startTime: true },
+    }),
+    prisma.feedingRecord.findFirst({
+      where: { babyId: initialSelectedBabyId, type: 'FORMULA', startTime: { lte: now } },
+      orderBy: { startTime: 'desc' }, select: { startTime: true },
+    }),
+    prisma.healthRecord.findFirst({
+      where: { babyId: initialSelectedBabyId, type: 'SLEEP', sleepStartTime: { not: null }, sleepEndTime: { lte: now } },
+      orderBy: { sleepEndTime: 'desc' }, select: { sleepEndTime: true },
+    }),
+    prisma.healthRecord.findFirst({
+      where: { babyId: initialSelectedBabyId, type: 'DIAPER', recordedAt: { lte: now } },
+      orderBy: { recordedAt: 'desc' }, select: { recordedAt: true },
+    }),
   ])
 
   return {
+    recentCare: {
+      breast: lastBreast?.startTime.toISOString(),
+      formula: lastFormula?.startTime.toISOString(),
+      wake: lastSleep?.sleepEndTime?.toISOString(),
+      diaper: lastDiaper?.recordedAt.toISOString(),
+    },
     initialBabies: initialBabies.babies,
     initialSelectedBabyId,
     initialTodayRecords: feedingRecords.map((record) => ({
@@ -190,6 +228,9 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
       startTime: record.startTime.toISOString(),
       leftBreastDuration: record.leftBreastDuration,
       rightBreastDuration: record.rightBreastDuration,
+      leftBreastSeconds: record.leftBreastSeconds,
+      rightBreastSeconds: record.rightBreastSeconds,
+      lastBreastSide: record.lastBreastSide,
       breastMilkAmount: record.breastMilkAmount,
       formulaAmount: record.formulaAmount,
       solidFoodName: record.solidFoodName,
@@ -213,6 +254,10 @@ export async function getPreloadedDashboardData(): Promise<PreloadedDashboardDat
       vaccineTotalDoses: record.vaccineTotalDoses,
       diaperType: record.diaperType,
       diaperStatus: record.diaperStatus,
+      stoolColor: record.stoolColor,
+      stoolShapes: record.stoolShapes,
+      stoolAmount: record.stoolAmount,
+      diaperRash: record.diaperRash,
       adGiven: record.adGiven,
       vitaminDGiven: record.vitaminDGiven,
       customName: record.customName,

@@ -1,6 +1,6 @@
 'use client'
 
-import { Clock } from 'lucide-react'
+import RecordClock from '@/components/RecordClock'
 
 interface RecordTimeFieldProps {
   label?: string
@@ -28,26 +28,7 @@ export function RecordTimeField({
   const wrapperClassName = mode === 'create'
     ? 'rounded-2xl border border-border-soft bg-white p-2.5 shadow-sm sm:p-3'
     : ''
-  const inputClassName = mode === 'create'
-    ? 'w-full rounded-xl border border-border-strong px-3 py-2 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500'
-    : 'w-full rounded-xl border border-border-strong px-4 py-3 text-base outline-none focus:border-transparent focus:ring-2 focus:ring-brand-500'
-
-  return (
-    <div className={wrapperClassName}>
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <label className="block text-sm font-medium text-foreground-soft">
-          <Clock size={14} className="mr-1 inline" />
-          {label}
-        </label>
-      </div>
-      <input
-        type="datetime-local"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={inputClassName}
-      />
-    </div>
-  )
+  return <div className={wrapperClassName}><RecordClock label={label} value={value} onChange={onChange}/></div>
 }
 
 export function RecordNotesField({

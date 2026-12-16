@@ -356,6 +356,10 @@ export default function TimelineComponent({
     return false
   })
   const currentDateStr = getBeijingDateStr(currentDate)
+  useEffect(()=>{
+    window.dispatchEvent(new CustomEvent('baby-feed:date-context',{detail:currentDateStr}))
+    return ()=>{window.dispatchEvent(new CustomEvent('baby-feed:date-context',{detail:''}))}
+  },[currentDateStr])
   const hasInitialRecords = !freshFetch && !!initialDate && selectedBabyId === initialSelectedBabyId && currentDateStr === initialDate
   const hasInitialValidDates = !freshFetch && selectedBabyId === initialSelectedBabyId
 
@@ -437,6 +441,12 @@ export default function TimelineComponent({
       return []
     }
   }, [])
+
+  useEffect(()=>{
+    const refresh=()=>{if(selectedBabyId){void fetchValidDates(selectedBabyId);void fetchRecordsForDate(selectedBabyId,currentDateStr)}}
+    window.addEventListener('baby-feed:records-updated',refresh)
+    return ()=>window.removeEventListener('baby-feed:records-updated',refresh)
+  },[selectedBabyId,currentDateStr,fetchValidDates,fetchRecordsForDate])
 
   const syncDateToNearestValid = useCallback(async (babyId: string, nextValidDates?: string[]) => {
     const availableDates = nextValidDates ?? validDates
@@ -576,7 +586,8 @@ export default function TimelineComponent({
         invalidateRequestCache(`timeline:${selectedBabyId}:`)
         invalidateRequestCache(buildTimelineDatesCacheKey(selectedBabyId))
         const nextValidDates = await fetchValidDates(selectedBabyId)
-        await syncDateToNearestValid(selectedBabyId, nextValidDates)
+        if (nextValidDates.includes(currentDateStr)) await fetchRecordsForDate(selectedBabyId, currentDateStr)
+        else await syncDateToNearestValid(selectedBabyId, nextValidDates)
       }
     } catch (error) {
       console.error('删除失败:', error)
@@ -612,10 +623,12 @@ export default function TimelineComponent({
 
       if (response.ok) {
         setEditingRecord(null)
+        window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
         invalidateRequestCache(`timeline:${selectedBabyId}:`)
         invalidateRequestCache(buildTimelineDatesCacheKey(selectedBabyId))
         const nextValidDates = await fetchValidDates(selectedBabyId)
-        await syncDateToNearestValid(selectedBabyId, nextValidDates)
+        if (nextValidDates.includes(currentDateStr)) await fetchRecordsForDate(selectedBabyId, currentDateStr)
+        else await syncDateToNearestValid(selectedBabyId, nextValidDates)
       } else {
         const err = await response.json()
         alert(err.error || '保存失败')

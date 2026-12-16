@@ -152,6 +152,7 @@ export async function GET(request: NextRequest) {
         formulaCount: 0,
         totalFormulaAmount: 0,
         adGiven: false,
+        diaperCount: 0,
         peeCount: 0,
         poopCount: 0,
         nightFeedingCount: 0,
@@ -222,6 +223,7 @@ export async function GET(request: NextRequest) {
         } else if (record.type === 'AD_VITAMIN' && record.adGiven) {
           dayStats.adGiven = true
         } else if (record.type === 'DIAPER') {
+          dayStats.diaperCount += 1
           if (record.diaperType === 'PEE' || record.diaperType === 'BOTH') {
             dayStats.peeCount += 1
           }

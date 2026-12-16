@@ -11,6 +11,7 @@ import { emitHealthUpdated, emitHealthDeleted } from '@/lib/webhook-service'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
 import { syncAutoVaccineReminders } from '@/lib/reminder-auto-vaccine'
 import { formatToothNames, type PrimaryToothCode } from '@/lib/tooth-eruptions'
+import { normalizeDiaperInput, diaperInputError } from '@/lib/diaper-details'
 import { requireBabyAccess } from '@/lib/baby-access'
 
 export async function PUT(
@@ -127,6 +128,8 @@ export async function PUT(
       return NextResponse.json({ error: '记录时间格式不正确' }, { status: 400, headers: noStoreHeaders })
     }
 
+    const detailsError = diaperInputError(body)
+    if (detailsError) return NextResponse.json({ error: detailsError }, { status: 400, headers: noStoreHeaders })
     const normalizedBody = {
       type: nextType,
       weight: weight === undefined ? existingRecord.weight : weight,
@@ -156,6 +159,7 @@ export async function PUT(
       return NextResponse.json({ error: mergedValidation.error }, { status: 400, headers: noStoreHeaders })
     }
 
+    const diaper = normalizeDiaperInput(body, existingRecord)
     const normalizedToothCodes = Array.isArray(normalizedBody.toothCodes)
       ? normalizedBody.toothCodes as PrimaryToothCode[]
       : []
@@ -192,6 +196,10 @@ export async function PUT(
       vaccineTotalDoses: null as number | null,
       diaperType: null as string | null,
       diaperStatus: null as string | null,
+      stoolColor: null as string | null,
+      stoolShapes: null as string | null,
+      stoolAmount: null as string | null,
+      diaperRash: null as boolean | null,
       adGiven: null as boolean | null,
       vitaminDGiven: null as boolean | null,
       customName: null as string | null,
@@ -218,7 +226,7 @@ export async function PUT(
       normalizedData.vaccineTotalDoses = normalizedBody.vaccineTotalDoses === undefined ? null : normalizedBody.vaccineTotalDoses as number | null
     } else if (nextType === 'DIAPER') {
       normalizedData.diaperType = normalizedBody.diaperType === undefined ? null : normalizedBody.diaperType as string | null
-      normalizedData.diaperStatus = normalizedBody.diaperStatus === undefined ? null : normalizedBody.diaperStatus as string | null
+      Object.assign(normalizedData, diaper)
     } else if (nextType === 'AD_VITAMIN') {
       normalizedData.adGiven = normalizedBody.adGiven === undefined ? null : normalizedBody.adGiven as boolean | null
       normalizedData.vitaminDGiven = normalizedBody.vitaminDGiven === undefined ? null : normalizedBody.vitaminDGiven as boolean | null

@@ -1,4 +1,5 @@
-import { toBeijingISO } from '@/lib/time'
+import { diaperText, diaperDetails } from './diaper-details.ts'
+import { toBeijingISO } from './time.ts'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 
 export {
@@ -103,7 +104,8 @@ export function buildHealthRecordPayload(type: HealthType, values: HealthFieldVa
     return {
       ...basePayload,
       diaperType: values.diaperType,
-      diaperStatus: normalizeOptionalText(values.diaperStatus),
+      diaperStatus: normalizeOptionalText(diaperText(values.diaperStatus, values.diaperType === 'PEE')),
+      ...diaperDetails({diaperType: values.diaperType, diaperStatus: diaperText(values.diaperStatus, values.diaperType === 'PEE')}),
     }
   }
 

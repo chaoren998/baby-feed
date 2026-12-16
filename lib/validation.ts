@@ -7,6 +7,8 @@ import { FEEDING_TYPES, type FeedingType } from '@/lib/feeding-records'
 import { HEALTH_TYPES, type HealthType } from '@/lib/health-records'
 import { getPrimaryToothCodesValidationError } from '@/lib/tooth-eruptions'
 import { validateRequestOrigin } from '@/lib/request-origin'
+import { nursingInputError } from './nursing-records'
+import { diaperInputError } from './diaper-details'
 import { validateUrl } from '@/lib/url-validation'
 
 export { FEEDING_TYPES, HEALTH_TYPES, validateUrl }
@@ -223,6 +225,8 @@ export function validateAll(...results: ValidationResult[]): ValidationResult {
 
 // 验证喂养记录输入
 export function validateFeedingInput(body: Record<string, unknown>) {
+  const nursingError = nursingInputError(body)
+  if (nursingError) return { valid: false, error: nursingError }
   return validateAll(
     validateEnum(body.type, FEEDING_TYPES, '喂养类型'),
     validateInt(body.leftBreastDuration, '左侧哺乳时长', 0, 120),
@@ -251,7 +255,7 @@ function validateFeedingBusinessRules(body: Record<string, unknown>): Validation
   }
 
   if (type === 'BREAST_MILK') {
-    const hasDuration = isProvided(body.leftBreastDuration) || isProvided(body.rightBreastDuration)
+    const hasDuration = isProvided(body.leftBreastDuration) || isProvided(body.rightBreastDuration) || isProvided(body.leftBreastSeconds) || isProvided(body.rightBreastSeconds)
     if (!hasDuration) {
       return { valid: false, error: '亲喂记录至少需要填写一侧哺乳时长' }
     }
@@ -274,6 +278,8 @@ function validateFeedingBusinessRules(body: Record<string, unknown>): Validation
 
 // 验证健康记录输入
 export function validateHealthInput(body: Record<string, unknown>) {
+  const diaperError = diaperInputError(body)
+  if (diaperError) return { valid: false, error: diaperError }
   const baseValidation = validateAll(
     validateEnum(body.type, HEALTH_TYPES, '健康记录类型'),
     validateNumber(body.weight, '体重', 0, 100),        // 0-100 kg

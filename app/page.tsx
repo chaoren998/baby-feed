@@ -3,7 +3,7 @@ import { getPreloadedDashboardData } from '@/lib/server-dashboard'
 
 export default async function Home() {
   const {
-    initialBabies,
+    initialBabies, recentCare,
     initialSelectedBabyId,
     initialTodayRecords,
     initialTodayHealthRecords,
@@ -13,6 +13,8 @@ export default async function Home() {
 
   return (
     <Dashboard
+      key={initialSelectedBabyId}
+      recentCare={recentCare}
       selectedBabyId={initialSelectedBabyId}
       initialBabies={initialBabies}
       initialTodayRecords={initialTodayRecords}
