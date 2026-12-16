@@ -59,6 +59,8 @@ export interface ComposerDraft {
   customName: string
   sleepStartTime: string
   sleepEndTime: string
+  sleepTimerStartTime?: string
+  sleepTimerEndTime?: string
   sleepQuality: string
   editingRecordId: string | null
   toothCodes: PrimaryToothCode[]

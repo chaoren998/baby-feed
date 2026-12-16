@@ -28,7 +28,7 @@ const elapsed = (from: string, now: number) => {
     return gap === 0 ? '刚刚' : formatDurationChinese(gap) + '前';
 };
 export default function NursingPage({ babies, babyId, date }: Props) {
-    const { activeTimer, changeNursing, leaveNursing, saveNursing } = useRecordComposer();
+    const { activeTimers, changeNursing, leaveNursing, saveNursing, cancelNursing } = useRecordComposer();
     const router = useRouter();
     const [selected, setSelected] = useState(babyId);
     const [manual, setManual] = useState(Boolean(date));
@@ -49,7 +49,7 @@ export default function NursingPage({ babies, babyId, date }: Props) {
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
     const lock = useRef(false);
-    const live = activeTimer?.kind === 'breast' ? activeTimer : null;
+    const live = activeTimers.breast ?? null;
     const currentId = !manual && live && babies.some(b => b.id === live.babyId) ? live.babyId : selected;
     const timer = !manual && live?.babyId === currentId ? live : null;
     const baby = babies.find(b => b.id === currentId);
@@ -84,10 +84,9 @@ export default function NursingPage({ babies, babyId, date }: Props) {
     const over = values.total > MAX_SECONDS;
     const empty = !values.total;
     const readonly = baby?.role === 'VIEWER';
-    const busyElsewhere = !manual && activeTimer?.kind === 'sleep';
     const status = timer ? (paused ? '已暂停' : `${sideText(timer.side)}计时中`) : '';
     function tap(side: Side) {
-        if (saving || readonly || busyElsewhere)
+        if (saving || readonly || !baby)
             return;
         setError('');
         const at = Date.now();
@@ -131,6 +130,21 @@ export default function NursingPage({ babies, babyId, date }: Props) {
         if ((entries.left || entries.right || notes.manual || notes.live) && !window.confirm('离开后未保存的手填内容将丢失。确认离开？'))
             return;
         leaveNursing();
+    }
+    function cancelRecord() {
+        if (saving || readonly || !window.confirm('确定取消本次亲喂记录？本次内容将不会保存。'))
+            return;
+        if (!manual) {
+            cancelNursing(currentId);
+            setChosenStart('');
+        } else {
+            setEntries({ left: 0, right: 0, start: '' });
+        }
+        setNotes(current => ({ ...current, [mode]: '' }));
+        setEditing(null);
+        setShowNotes(false);
+        setError('');
+        setNow(Date.now());
     }
     async function save() {
         if (lock.current || empty || readonly || !baby || over)
@@ -196,8 +210,8 @@ export default function NursingPage({ babies, babyId, date }: Props) {
       </label>}
     </div>
     <p className={styles.last}>{prior?.row ? `上次亲喂 · ${elapsed(prior.row.startTime, now)}` : prior ? '还没有亲喂记录' : ''}</p>
-    {!baby || readonly || busyElsewhere ? <div className={styles.scroll}><div className={styles.panel}>
-      <p className={styles.hint}>{!baby ? '请先添加宝宝信息' : readonly ? '当前宝宝仅可查看' : '宝宝正在睡眠，请先结束睡眠再开始亲喂计时'}</p>
+    {!baby || readonly ? <div className={styles.scroll}><div className={styles.panel}>
+      <p className={styles.hint}>{!baby ? '请先添加宝宝信息' : '当前宝宝仅可查看'}</p>
       {!baby && <button type="button" onClick={() => router.replace('/settings')}>前往设置</button>}
     </div></div> : <>
     <div className={styles.scroll}>
@@ -264,6 +278,7 @@ export default function NursingPage({ babies, babyId, date }: Props) {
       <div className={styles.footBody}>
         {(error || over) && <p className={styles.error} role="alert">{over ? '显示上限为 99:59，请核对左右侧时长后保存。' : error}</p>}
         <button type="button" className="gradient-primary" disabled={saving || empty || over} onClick={save}>{saving ? '保存中…' : '保存亲喂'}</button>
+        <button type="button" className={styles.cancel} disabled={saving} onClick={cancelRecord}>取消记录</button>
       </div>
     </div>
     </>}

@@ -1,6 +1,6 @@
 'use client'
 import { dayText } from './RecordClock'
-import { measure, togglePause, timeLabel, type BreastClock } from './record-composer/breast-clock'
+import { measure, timeLabel, type BreastClock } from './record-composer/breast-clock'
 
 import {
   createContext,
@@ -17,7 +17,6 @@ import { useSession } from 'next-auth/react'
 import {
   ArrowLeft,
   Check,
-  ChevronRight,
   Loader2,
   Moon,
   Plus,
@@ -30,6 +29,7 @@ import RecordComposerEditor from '@/components/record-composer/RecordComposerEdi
 import { getBeijingNow, getBeijingToday, toBeijingDatetimeLocal, toBeijingISO } from '@/lib/time'
 import { invalidateRecordRelatedCaches } from '@/lib/cache-helpers'
 import { findActiveOngoingSleep } from '@/lib/sleep-trend'
+import { parseStoredActiveTimers, replaceActiveTimer, type ActiveRecordTimers } from '@/lib/active-record-timers'
 import {
   clearPrivateBrowserState,
   getActiveTimerStorageKey,
@@ -63,7 +63,8 @@ interface RecordComposerContextValue {
   changeNursing: (babyId: string, change: (current: BreastClock | null) => BreastClock | null) => void
   leaveNursing: () => void
   saveNursing: (record: SavedRecord, finish: boolean) => void
-  activeTimer: ActiveRecordTimer | null
+  cancelNursing: (babyId: string) => void
+  activeTimers: ActiveRecordTimers
   isOpen: boolean
   openComposer: (type?: ComposerRecordType | null, options?: OpenComposerOptions) => void
   openFinishSleep: (options: FinishSleepOptions) => void
@@ -89,21 +90,6 @@ function formatTimer(totalSeconds: number) {
   return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`
 }
 
-function parseStoredActiveTimer(value: string): ActiveRecordTimer | null {
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (!parsed || typeof parsed !== 'object') return null
-    const t = parsed as Record<string, unknown>
-    if ((t.kind !== 'breast' && t.kind !== 'sleep') || typeof t.babyId !== 'string' || typeof t.startedAt !== 'number' || !Number.isFinite(t.startedAt)) return null
-    if (t.kind === 'breast') {
-      if ((t.side !== 'left' && t.side !== 'right') || typeof t.leftSeconds !== 'number' || typeof t.rightSeconds !== 'number' || !Number.isFinite(t.leftSeconds) || !Number.isFinite(t.rightSeconds) || t.leftSeconds < 0 || t.rightSeconds < 0) return null
-      for (const key of ['origin', 'pausedAt', 'pausedMs']) if (t[key] != null && (typeof t[key] !== 'number' || !Number.isFinite(t[key]))) return null
-      for (const key of ['lastPausedSide', 'lastFed', 'firstSide']) if (t[key] != null && t[key] !== 'left' && t[key] !== 'right') return null
-    } else if (t.recordId !== undefined && typeof t.recordId !== 'string') return null
-    return t as unknown as ActiveRecordTimer
-  } catch { return null }
-}
-
 export function RecordComposerProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -121,7 +107,7 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
   const [undoing, setUndoing] = useState(false)
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false)
   const [launcherScope, setLauncherScope] = useState<'feeding' | 'health' | null>(null)
-  const [ownedActiveTimer, setOwnedActiveTimer] = useState<{ userId: string; timer: ActiveRecordTimer } | null>(null)
+  const [ownedActiveTimers, setOwnedActiveTimers] = useState<{ userId: string; timers: ActiveRecordTimers } | null>(null)
   const [timerNow, setTimerNow] = useState(() => Date.now())
   const [sleepTimerBusy, setSleepTimerBusy] = useState(false)
   const [sleepTimerError, setSleepTimerError] = useState('')
@@ -133,19 +119,28 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
   const babiesRequestInFlightRef = useRef(false)
   const previousUserIdRef = useRef<string | null>(null)
   const persistedTimerUserIdRef = useRef<string | null>(null)
-  const activeTimer = ownedActiveTimer?.userId === userId ? ownedActiveTimer.timer : null
+  const sleepOperationInFlight = useRef(false)
+  const sleepSyncVersion = useRef(0)
+  const activeTimers = useMemo(
+    () => ownedActiveTimers?.userId === userId ? ownedActiveTimers.timers : {},
+    [ownedActiveTimers, userId],
+  )
+  const sleepTimer = activeTimers.sleep ?? null
+  const hasActiveTimers = Boolean(activeTimers.breast || sleepTimer)
 
   const setActiveTimer = useCallback((
+    kind: ActiveRecordTimer['kind'],
     next: ActiveRecordTimer | null | ((current: ActiveRecordTimer | null) => ActiveRecordTimer | null),
   ) => {
-    if (!userId) {
-      setOwnedActiveTimer(null)
-      return
-    }
-    setOwnedActiveTimer(current => {
-      const currentTimer = current?.userId === userId ? current.timer : null
+    if (!userId) return
+    setOwnedActiveTimers(current => {
+      const timers = current?.userId === userId ? current.timers : {}
+      const currentTimer = timers[kind] ?? null
       const resolved = typeof next === 'function' ? next(currentTimer) : next
-      return resolved ? { userId, timer: resolved } : null
+      if (resolved && resolved.kind !== kind) return current
+      const updated = replaceActiveTimer(timers, kind, resolved)
+      if (updated === timers) return current
+      return { userId, timers: updated }
     })
   }, [userId])
 
@@ -165,7 +160,8 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     setSavedRecord(null)
     setToastError('')
     setShowDiscardConfirm(false)
-    setActiveTimer(null)
+    setOwnedActiveTimers(null)
+    sleepSyncVersion.current += 1
     if (!userId) return
 
     try {
@@ -173,8 +169,8 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
       window.localStorage.removeItem('baby-feed:record-composer-active-timer')
       const storedTimer = window.localStorage.getItem(getActiveTimerStorageKey(userId))
       if (storedTimer) {
-        const parsedTimer = parseStoredActiveTimer(storedTimer)
-        if (parsedTimer) setOwnedActiveTimer({ userId, timer: parsedTimer })
+        const timers = parseStoredActiveTimers(storedTimer)
+        if (timers.breast || timers.sleep) setOwnedActiveTimers({ userId, timers })
         else window.localStorage.removeItem(getActiveTimerStorageKey(userId))
       }
     } catch (error) {
@@ -185,35 +181,35 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const previousOwner = persistedTimerUserIdRef.current
     try {
-      if (previousOwner && previousOwner !== ownedActiveTimer?.userId) {
+      if (previousOwner && previousOwner !== ownedActiveTimers?.userId) {
         window.localStorage.removeItem(getActiveTimerStorageKey(previousOwner))
       }
-      if (!ownedActiveTimer && previousOwner) window.localStorage.removeItem(getActiveTimerStorageKey(previousOwner))
-      if (ownedActiveTimer) {
+      if ((!ownedActiveTimers || (!ownedActiveTimers.timers.breast && !ownedActiveTimers.timers.sleep)) && previousOwner) window.localStorage.removeItem(getActiveTimerStorageKey(previousOwner))
+      if (ownedActiveTimers && (ownedActiveTimers.timers.breast || ownedActiveTimers.timers.sleep)) {
         window.localStorage.setItem(
-          getActiveTimerStorageKey(ownedActiveTimer.userId),
-          JSON.stringify(ownedActiveTimer.timer),
+          getActiveTimerStorageKey(ownedActiveTimers.userId),
+          JSON.stringify(ownedActiveTimers.timers),
         )
       }
-      persistedTimerUserIdRef.current = ownedActiveTimer?.userId ?? null
+      persistedTimerUserIdRef.current = ownedActiveTimers?.userId ?? null
     } catch (error) {
       console.error('保存计时状态失败:', error)
     }
-  }, [ownedActiveTimer])
+  }, [ownedActiveTimers])
 
   useEffect(() => {
-    if (!activeTimer) return
+    if (!hasActiveTimers) return
     setTimerNow(Date.now())
     const interval = window.setInterval(() => setTimerNow(Date.now()), 1000)
     return () => window.clearInterval(interval)
-  }, [activeTimer])
+  }, [hasActiveTimers])
 
   useEffect(() => {
-    document.body.dataset.activeTimer = activeTimer ? 'true' : 'false'
+    document.body.dataset.activeTimer = hasActiveTimers ? 'true' : 'false'
     return () => {
       delete document.body.dataset.activeTimer
     }
-  }, [activeTimer])
+  }, [hasActiveTimers])
 
   const loadBabies = useCallback(async () => {
     if (babiesRequestInFlightRef.current) return
@@ -260,12 +256,13 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
   }, [isOpen, loadBabies, status])
 
   const syncOngoingSleepFromServer = useCallback(async (targetBabyId: string) => {
-    if (!targetBabyId || status !== 'authenticated') return
+    if (!targetBabyId || status !== 'authenticated' || sleepOperationInFlight.current) return
+    const version = ++sleepSyncVersion.current
     try {
       const response = await fetch(`/api/health?babyId=${encodeURIComponent(targetBabyId)}&type=SLEEP`, {cache:'no-store'})
       if (!response.ok) return
       const records = await response.json()
-      if (!Array.isArray(records)) return
+      if (!Array.isArray(records) || version !== sleepSyncVersion.current || sleepOperationInFlight.current) return
 
       const active = findActiveOngoingSleep(
         records
@@ -277,9 +274,8 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
           })),
       )
 
-      setActiveTimer(current => {
-        // 不干扰正在进行的亲喂计时
-        if (current?.kind === 'breast') return current
+      setActiveTimer('sleep', current => {
+        if (version !== sleepSyncVersion.current || sleepOperationInFlight.current) return current
         if (active) {
           const startedAt = new Date(active.startTime).getTime()
           if (
@@ -377,14 +373,14 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
 
   const changeNursing = useCallback((babyId: string, change: (t: BreastClock | null) => BreastClock | null) => {
     setTimerNow(Date.now())
-    setActiveTimer(current => {
-      if (current?.kind === 'sleep' || (current?.kind === 'breast' && current.babyId !== babyId)) return current
-      return change(current?.kind === 'breast' ? current : null) ?? current
+    setActiveTimer('breast', current => {
+      if (current?.kind === 'breast' && current.babyId !== babyId) return current
+      return change(current?.kind === 'breast' ? current : null)
     })
   }, [setActiveTimer])
 
   const saveNursing = useCallback((record: SavedRecord, finish: boolean) => {
-    if (finish) setActiveTimer(current => current?.kind === 'breast' && current.babyId === record.babyId ? null : current)
+    if (finish) setActiveTimer('breast', current => current?.kind === 'breast' && current.babyId === record.babyId ? null : current)
     invalidateRecordRelatedCaches(record.babyId)
     try { window.sessionStorage.setItem('record_saved_ts', String(Date.now())) } catch {}
     setSavedRecord(record)
@@ -392,6 +388,10 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     refreshAfterSave.current = true
     leaveNursing()
   }, [leaveNursing, setActiveTimer])
+
+  const cancelNursing = useCallback((babyId: string) => {
+    setActiveTimer('breast', current => current?.babyId === babyId ? null : current)
+  }, [setActiveTimer])
 
   useEffect(() => {
     if (pathname === '/nursing' || !refreshAfterSave.current) return
@@ -410,11 +410,11 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     setBackfill(!type&&pageDate&&pageDate!==getBeijingToday()?pageDate:'')
     setSelectedType(type)
     if (type) {
-      const patch = type === 'SLEEP' && activeTimer?.kind === 'sleep' && !options?.patch?.backfill ? {...options?.patch, babyId: activeTimer.babyId, backfill: false, editingRecordId: null, feedingEnd: undefined} : options?.patch
+      const patch = type === 'SLEEP' && sleepTimer && !options?.patch?.backfill ? {...options?.patch, babyId: sleepTimer.babyId, backfill: false, editingRecordId: null, feedingEnd: undefined} : options?.patch
       ensureDraft(type, patch)
     }
     setIsOpen(true)
-  }, [ensureDraft,goNursing,pathname,activeTimer])
+  }, [ensureDraft,goNursing,pathname,sleepTimer])
 
   useEffect(() => {
     if (status !== 'authenticated' || pathname !== '/add') {
@@ -525,8 +525,9 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
   const handleSaved = useCallback((record: SavedRecord) => {
     if (!selectedType) return
     if (selectedType === 'SLEEP' && record.isUpdate) {
-      setActiveTimer(current => (
-        current?.kind === 'sleep' && current.babyId === record.babyId ? null : current
+      sleepSyncVersion.current += 1
+      setActiveTimer('sleep', current => (
+        current?.kind === 'sleep' && current.babyId === record.babyId && current.recordId === record.id ? null : current
       ))
     }
     setDrafts(current => ({
@@ -541,22 +542,17 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     router.refresh()
   }, [babies, closeImmediately, defaultBabyId, router, selectedType, setActiveTimer])
 
-  const applyBreastChange = useCallback((change: (timer: Extract<ActiveRecordTimer, {kind:'breast'}>, now: number) => ActiveRecordTimer | null) => {
-    const now = Date.now()
-    setTimerNow(now)
-    setActiveTimer(t => t?.kind === 'breast' ? change(t,now) ?? t : t)
-  }, [setActiveTimer])
-  const pauseBreast = useCallback(() => applyBreastChange(togglePause), [applyBreastChange])
   const startSleepTimer = useCallback(async (babyId: string) => {
-    if (!babyId || sleepTimerBusy) return
-    if (activeTimer?.kind === 'sleep' && activeTimer.babyId === babyId) return
+    if (!babyId || sleepOperationInFlight.current) return
+    if (sleepTimer?.babyId === babyId) return
     if (!babies.some(baby => baby.id === babyId && baby.role !== 'VIEWER')) {setSleepTimerError('当前宝宝仅可查看'); return}
-    if(activeTimer?.kind==='breast'){setSleepTimerError('请先完成当前亲喂计时，再选择实际入睡时间。');return}
+    sleepOperationInFlight.current = true
+    sleepSyncVersion.current += 1
     setSleepTimerBusy(true)
     setSleepTimerError('')
     try {
-      const nowLocal = getBeijingNow()
-      const nowIso = toBeijingISO(nowLocal)
+      const startedAt = Date.now()
+      const nowIso = new Date(startedAt).toISOString()
       const response = await fetch('/api/health', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -571,64 +567,71 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
       if (!response.ok || !created?.id) {
         throw new Error(created?.error || '开始睡眠失败，请重试')
       }
-      const startedAt = created.sleepStartTime ? new Date(created.sleepStartTime).getTime() : Date.now()
-      setActiveTimer({ kind: 'sleep', babyId, startedAt, recordId: created.id })
+      setTimerNow(Date.now())
+      setActiveTimer('sleep', { kind: 'sleep', babyId, startedAt: created.sleepStartTime ? Date.parse(created.sleepStartTime) : startedAt, recordId: created.id })
       invalidateRecordRelatedCaches(babyId)
       window.sessionStorage.setItem('record_saved_ts', String(Date.now()))
-      window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
       router.refresh()
     } catch (error) {
       setSleepTimerError(error instanceof Error ? error.message : '开始睡眠失败，请重试')
     } finally {
+      sleepOperationInFlight.current = false
       setSleepTimerBusy(false)
+      window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
     }
-  }, [activeTimer, babies, router, setActiveTimer, sleepTimerBusy])
+  }, [sleepTimer, babies, router, setActiveTimer])
 
   const adjustTimer=async(value:string)=>{
-    const t=activeTimer
+    const t=sleepTimer
     if(!t)return
     const ms=Date.parse(toBeijingISO(value))
-    if (t.kind === 'breast') return
-    if(!t.recordId||sleepTimerBusy)return
+    if(!t.recordId||sleepOperationInFlight.current)return
+    sleepOperationInFlight.current=true;sleepSyncVersion.current+=1
     setSleepTimerBusy(true);setSleepTimerError('')
     try{
       const recent=await fetch(`/api/health?babyId=${encodeURIComponent(t.babyId)}&date=${value.slice(0,10)}&type=SLEEP`)
       if(recent.ok){const rows=await recent.json();if(rows.some((row:{id:string;sleepEndTime:string})=>row.id!==t.recordId&&row.sleepEndTime&&Date.parse(row.sleepEndTime)>ms))throw new Error('与之前的睡眠重叠，请核对入睡时间。')}
       const response=await fetch(`/api/health/${t.recordId}?babyId=${encodeURIComponent(t.babyId)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:"SLEEP",toothCodes:null,sleepStartTime:toBeijingISO(value),recordedAt:toBeijingISO(value)})})
       if(!response.ok)throw new Error((await response.json()).error||'修改失败，请重试')
-      setActiveTimer({...t,startedAt:ms});invalidateRecordRelatedCaches(t.babyId)
-      window.dispatchEvent(new CustomEvent('baby-feed:records-updated'));router.refresh()
+      setActiveTimer('sleep', current => current?.kind === 'sleep' && current.recordId === t.recordId ? {...current,startedAt:ms} : current);invalidateRecordRelatedCaches(t.babyId)
+      router.refresh()
     }catch(e){setSleepTimerError(e instanceof Error?e.message:'修改失败，请重试')}
-    finally{setSleepTimerBusy(false)}
+    finally{sleepOperationInFlight.current=false;setSleepTimerBusy(false);window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))}
   }
 
   const cancelSleepTimer = useCallback(async () => {
-    if (!activeTimer || activeTimer.kind !== 'sleep' || sleepTimerBusy) return
+    const timer = sleepTimer
+    if (!timer || sleepOperationInFlight.current) return
     if (!window.confirm('确定取消本次入睡记录？这段时间将不计入睡眠。')) return
+    sleepOperationInFlight.current = true
+    sleepSyncVersion.current += 1
     setSleepTimerBusy(true)
     setSleepTimerError('')
     try {
-      if (activeTimer.recordId) {
+      if (timer.recordId) {
         const response = await fetch(
-          `/api/health/${activeTimer.recordId}?babyId=${encodeURIComponent(activeTimer.babyId)}`,
+          `/api/health/${timer.recordId}?babyId=${encodeURIComponent(timer.babyId)}`,
           { method: 'DELETE' },
         )
         if (!response.ok && response.status !== 404) {
           const result = await response.json().catch(() => null)
           throw new Error(result?.error || '取消失败，请重试')
         }
-        invalidateRecordRelatedCaches(activeTimer.babyId)
-        window.sessionStorage.setItem('record_saved_ts', String(Date.now()))
       }
-      setActiveTimer(null)
-      window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
+      setActiveTimer('sleep', current => current?.kind === 'sleep' && current.babyId === timer.babyId && current.recordId === timer.recordId ? null : current)
+      setDrafts(current => ({ ...current, SLEEP: createComposerDraft(timer.babyId, getBeijingNow()) }))
+      setTimerNow(Date.now())
+      invalidateRecordRelatedCaches(timer.babyId)
+      window.sessionStorage.setItem('record_saved_ts', String(Date.now()))
       router.refresh()
     } catch (error) {
       setSleepTimerError(error instanceof Error ? error.message : '取消失败，请重试')
     } finally {
+      sleepOperationInFlight.current = false
       setSleepTimerBusy(false)
+      window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
     }
-  }, [activeTimer, router, setActiveTimer, sleepTimerBusy])
+  }, [sleepTimer, router, setActiveTimer])
 
   const openFinishSleep = useCallback(({ recordId, babyId, startTime }: FinishSleepOptions) => {
     setSavedRecord(null)
@@ -637,6 +640,7 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     setShowDiscardConfirm(false)
     setLauncherScope(null)
     setSelectedType('SLEEP')
+    const sleepTimerEndTime = new Date().toISOString()
     const nowLocal = getBeijingNow()
     setDrafts(current => {
       const base = createComposerDraft(babyId, nowLocal)
@@ -648,7 +652,9 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
           editingRecordId: recordId,
           eventTime: nowLocal,
           sleepStartTime: toBeijingDatetimeLocal(startTime),
-          sleepEndTime: nowLocal,
+          sleepEndTime: toBeijingDatetimeLocal(sleepTimerEndTime),
+          sleepTimerStartTime: startTime,
+          sleepTimerEndTime,
           dirty: false,
         },
       }
@@ -657,35 +663,25 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const finishTimer = useCallback(() => {
-    if (!activeTimer) return
-    if (activeTimer.kind === 'breast') {
-      if (activeTimer.pausedAt == null) pauseBreast()
-      goNursing(undefined, activeTimer.babyId)
-    } else {
-      const nowLocal = getBeijingNow()
-      setSelectedType('SLEEP')
-      setDrafts(current => {
-        const base = createComposerDraft(activeTimer.babyId, nowLocal)
-        return {
-          ...current,
-          SLEEP: {
-            ...base,
-            babyId: activeTimer.babyId,
-            editingRecordId: activeTimer.recordId ?? null,
-            eventTime: nowLocal,
-            sleepStartTime: toBeijingDatetimeLocal(new Date(activeTimer.startedAt).toISOString()),
-            sleepEndTime: nowLocal,
-            dirty: false,
-          },
-        }
-      })
-      // 绑定数据库的睡眠计时保留到真正保存后再清，避免误点关闭丢失计时条
-      if (!activeTimer.recordId) {
-        setActiveTimer(null)
-      }
-      setIsOpen(true)
-    }
-  }, [activeTimer, goNursing, pauseBreast, setActiveTimer])
+    if (!sleepTimer) return
+    const sleepTimerStartTime = new Date(sleepTimer.startedAt).toISOString()
+    const sleepTimerEndTime = new Date().toISOString()
+    const nowLocal = getBeijingNow()
+    setSelectedType('SLEEP')
+    setDrafts(current => ({
+      ...current,
+      SLEEP: {
+        ...createComposerDraft(sleepTimer.babyId, nowLocal),
+        editingRecordId: sleepTimer.recordId ?? null,
+        sleepStartTime: toBeijingDatetimeLocal(sleepTimerStartTime),
+        sleepEndTime: toBeijingDatetimeLocal(sleepTimerEndTime),
+        sleepTimerStartTime,
+        sleepTimerEndTime,
+      },
+    }))
+    if (!sleepTimer.recordId) setActiveTimer('sleep', null)
+    setIsOpen(true)
+  }, [sleepTimer, setActiveTimer])
 
   const handleUndo = async () => {
     if (!savedRecord || undoing) return
@@ -733,48 +729,45 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
       ? '健康记录'
       : '添加记录'
 
-  const timerTitle = activeTimer?.kind === 'breast'
-    ? (activeTimer.pausedAt != null ? '已暂停 · ' : '亲喂 · ') + (activeTimer.side === 'left' ? '左侧' : '右侧')
-    : '宝宝正在睡'
-  const timerElapsedSeconds = activeTimer?.kind === 'breast'
-    ? measure(activeTimer,timerNow).total
-    : activeTimer ? Math.max(0,Math.floor((timerNow-activeTimer.startedAt)/1000)) : 0
-  const timerText = activeTimer?.kind === 'breast' ? timeLabel(timerElapsedSeconds) : formatTimer(timerElapsedSeconds)
-  const timerAccent = activeTimer?.kind === 'breast'
-    ? {
-        icon: 'bg-pink-50 text-pink-600',
-        border: 'border-pink-200/70',
-      }
-    : {
-        icon: 'bg-plum-50 text-plum-600',
-        border: 'border-plum-200/70',
-      }
+  const visibleTimers = [activeTimers.breast, sleepTimer].filter(
+    (timer): timer is ActiveRecordTimer => Boolean(timer && timer.babyId === defaultBabyId),
+  )
 
   const contextValue = useMemo(
-    () => ({ isOpen, openComposer, openFinishSleep, closeComposer,activeTimer,changeNursing,leaveNursing,saveNursing }),
-    [closeComposer, isOpen, openComposer, openFinishSleep,activeTimer,changeNursing,leaveNursing,saveNursing],
+    () => ({ isOpen, openComposer, openFinishSleep, closeComposer,activeTimers,changeNursing,leaveNursing,saveNursing,cancelNursing }),
+    [closeComposer, isOpen, openComposer, openFinishSleep,activeTimers,changeNursing,leaveNursing,saveNursing,cancelNursing],
   )
 
   return (
     <RecordComposerContext.Provider value={contextValue}>
       {children}
 
-      {activeTimer && activeTimer.babyId===defaultBabyId && pathname!=='/' && pathname!=='/nursing' && !isOpen ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] z-[60] flex justify-end px-3 md:bottom-5 md:px-6">
-          <button
-            type="button"
-            data-active-timer-bar=""
-            onClick={() => openComposer(activeTimer.kind === 'breast' ? 'BREAST_MILK' : 'SLEEP', {
-              patch: { babyId: activeTimer.babyId, backfill: false, editingRecordId: null, feedingEnd: undefined },
-            })}
-            aria-label={`${timerTitle}，${timerText}，打开${activeTimer.kind === 'breast' ? '亲喂页面' : '睡眠记录'}`}
-            className={'pointer-events-auto flex min-h-11 items-center gap-2 rounded-full border bg-[color:var(--surface-glass)] py-1 pl-1 pr-3 shadow-card backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ' + timerAccent.border}
-          >
-            <span aria-hidden="true" className={'flex h-9 w-9 shrink-0 items-center justify-center rounded-full ' + timerAccent.icon}>
-              {activeTimer.kind === 'breast' ? <RotateCcw size={18} /> : <Moon size={18} />}
-            </span>
-            <span className="font-mono text-sm font-semibold tabular-nums text-foreground">{timerText}</span>
-          </button>
+      {visibleTimers.length > 0 && pathname !== '/' && pathname !== '/nursing' && !isOpen ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] z-[60] flex flex-col items-end gap-2 px-3 md:bottom-5 md:px-6">
+          {visibleTimers.map(activeTimer => {
+            const breast = activeTimer.kind === 'breast'
+            const timerTitle = breast
+              ? (activeTimer.pausedAt != null ? '已暂停 · ' : '亲喂 · ') + (activeTimer.side === 'left' ? '左侧' : '右侧')
+              : '宝宝正在睡'
+            const seconds = breast ? measure(activeTimer, timerNow).total : Math.max(0, Math.floor((timerNow - activeTimer.startedAt) / 1000))
+            const timerText = breast ? timeLabel(seconds) : formatTimer(seconds)
+            return <button
+              key={activeTimer.kind}
+              type="button"
+              data-active-timer-bar=""
+              data-timer-kind={activeTimer.kind}
+              onClick={() => openComposer(activeTimer.kind === 'breast' ? 'BREAST_MILK' : 'SLEEP', {
+                patch: { babyId: activeTimer.babyId, backfill: false, editingRecordId: null, feedingEnd: undefined },
+              })}
+              aria-label={`${timerTitle}，${timerText}，打开${breast ? '亲喂页面' : '睡眠记录'}`}
+              className={'pointer-events-auto flex min-h-11 items-center gap-2 rounded-full border bg-[color:var(--surface-glass)] py-1 pl-1 pr-3 shadow-card backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ' + (breast ? 'border-pink-200/70' : 'border-plum-200/70')}
+            >
+              <span aria-hidden="true" className={'flex h-9 w-9 shrink-0 items-center justify-center rounded-full ' + (breast ? 'bg-pink-50 text-pink-600' : 'bg-plum-50 text-plum-600')}>
+                {breast ? <RotateCcw size={18} /> : <Moon size={18} />}
+              </span>
+              <span className="font-mono text-sm font-semibold tabular-nums text-foreground">{timerText}</span>
+            </button>
+          })}
         </div>
       ) : null}
 
@@ -861,7 +854,7 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
                 type={selectedType}
                 babies={babies}
                 draft={selectedDraft}
-                timer={activeTimer}
+                timer={sleepTimer}
                 timerNow={timerNow}
                 onChange={(patch, markDirty) => updateDraft(selectedType, patch, markDirty)}
                 onSaved={handleSaved}
@@ -904,25 +897,14 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
       ) : null}
 
       {savedRecord ? (
-        <div className="fixed inset-x-3 top-4 z-[100] mx-auto max-w-xl rounded-xl bg-slate-950 px-4 py-3 text-white shadow-2xl" role="status" aria-live="polite">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300"><Check size={19} /></div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">已记录：{savedRecord.summary}</p>
-                {toastError ? <p className="mt-0.5 text-xs text-red-300">{toastError}</p> : <p className="mt-0.5 text-xs text-foreground-subtle">数据已经保存</p>}
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex sm:shrink-0">
-              {!savedRecord.isUpdate ? (
-                <button type="button" disabled={undoing} onClick={() => void handleUndo()} className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-foreground shadow-sm hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--background)] disabled:cursor-wait disabled:opacity-70">
-                  <RotateCcw size={15} />
-                  {undoing ? '撤销中' : '撤销记录'}
-                </button>
-              ) : null}
-              <button type="button" onClick={() => openComposer()} className="flex min-h-10 items-center justify-center gap-1 rounded-lg border border-white/20 bg-white/10 px-3 text-sm font-medium text-white hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">继续记录<ChevronRight size={15} /></button>
-            </div>
-          </div>
+        <div data-record-toast="" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top,0px)+0.75rem)] z-[100] mx-auto flex min-h-12 max-w-xl items-center gap-2 rounded-xl bg-slate-950 py-1 pl-4 pr-2 text-white shadow-2xl" role="status" aria-live="polite">
+          <Check size={18} aria-hidden="true" className="shrink-0 text-emerald-300" />
+          <span className={`min-w-0 flex-1 truncate text-sm font-medium ${toastError ? 'text-red-300' : ''}`} title={toastError || undefined}>{toastError || '记录成功'}</span>
+          {!savedRecord.isUpdate ? (
+            <button type="button" disabled={undoing} onClick={() => void handleUndo()} className="min-h-11 shrink-0 rounded-lg bg-transparent px-2 text-sm font-medium text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-wait disabled:opacity-70">
+              {undoing ? '撤回中' : '撤回'}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </RecordComposerContext.Provider>
