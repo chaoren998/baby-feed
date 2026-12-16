@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
 import { createRequire } from 'node:module'
 import { setTimeout as delay } from 'node:timers/promises'
+import { verifyCareTimersInBrowser } from './verify-care-timers-browser.mjs'
 
 const root = process.cwd()
 const buildRoot = resolve(process.env.CARE_BUILD_ROOT || root)
@@ -189,6 +190,14 @@ try {
   const feedAfterDelete=await call('删除后记录列表一致',feedingPath)
   assert.ok(!feedAfterDelete.some(r=>r.id===solid.id))
   await call('已删除记录无法编辑',fpath(solid.id),{method:'PUT',body:{notes:'不存在'},expected:404})
+  if (process.argv.includes('--browser')) {
+    const browserBabyId = uid()
+    db.prepare('INSERT INTO Baby(id,name,birthDate,gender,createdBy,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?)').run(browserBabyId,'计时测试宝宝',iso(-180*1440),'FEMALE',users[0].id,iso(0),iso(0))
+    db.prepare('INSERT INTO BabyMember(id,babyId,userId,role,createdAt,updatedAt) VALUES (?,?,?,?,?,?)').run(uid(),browserBabyId,users[0].id,'OWNER',iso(0),iso(0))
+    db.prepare('UPDATE User SET activeBabyId=? WHERE id=?').run(browserBabyId,users[0].id)
+    const checks = await verifyCareTimersInBrowser({ origin, cookie: users[0].cookie.split('=').slice(1).join('='), babyId: browserBabyId })
+    results.push(...checks.map(label => ({ label, status: '通过' })))
+  }
   console.log(`流程集成测试通过：${results.length} 项`)
   if(process.env.CARE_FLOW_REPORT)await writeFile(process.env.CARE_FLOW_REPORT,JSON.stringify({result:'通过',checks:results.length,cases:results},null,2)+'\n')
 } catch(error) {

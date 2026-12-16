@@ -239,7 +239,7 @@ export default function Dashboard({
   initialRecentMemos = [],
   initialQuickRecordKeys = [...DEFAULT_QUICK_RECORD_KEYS],
 }: Props) {
-  const { openComposer, openFinishSleep, activeTimer } = useRecordComposer()
+  const { openComposer, openFinishSleep, activeTimers } = useRecordComposer()
   const [babies, setBabies] = useState<Baby[]>(initialBabies)
   const [internalSelectedBabyId, setInternalSelectedBabyId] = useState<string | null>(
     selectedBabyId ?? initialBabies[0]?.id ?? null
@@ -478,10 +478,11 @@ export default function Dashboard({
   const selectedBaby = babies.find(b => b.id === resolvedSelectedBabyId)
   const todayDateStr = todayDate
 
-  const breast=activeTimer?.kind==='breast' && activeTimer.babyId===resolvedSelectedBabyId ? activeTimer : null
-  const sleep = !breast && activeTimer?.kind === 'sleep' && activeTimer.babyId === resolvedSelectedBabyId && activeTimer.recordId
-    ? { id: activeTimer.recordId, startTime: new Date(activeTimer.startedAt).toISOString() }
-    : !breast ? stats?.ongoingSleep : null
+  const breast=activeTimers.breast?.babyId===resolvedSelectedBabyId ? activeTimers.breast : null
+  const sleepTimer=activeTimers.sleep
+  const sleep = sleepTimer?.babyId === resolvedSelectedBabyId && sleepTimer.recordId
+    ? { id: sleepTimer.recordId, startTime: new Date(sleepTimer.startedAt).toISOString() }
+    : stats?.ongoingSleep
   const readOnly=selectedBaby?.role==='VIEWER'
   const stamp=(iso?:string)=>{
     if(!iso)return ''
@@ -575,7 +576,7 @@ export default function Dashboard({
 
           {readOnly&&<p className="mt-2 text-xs text-foreground-muted">当前宝宝仅可查看</p>}
           {sleep&&resolvedSelectedBabyId&&<div className="mt-2.5 flex items-center justify-between gap-1 rounded-button border border-plum-200/70 bg-plum-50 px-2.5 text-xs font-medium text-plum-700">
-            <button type="button" disabled={readOnly} className="inline-flex min-h-11 flex-1 flex-wrap items-center gap-1.5 text-left" onClick={()=>openComposer('SLEEP',{patch:{babyId:resolvedSelectedBabyId}})}><Moon size={15}/>正在睡觉 · {stamp(sleep.startTime)} 入睡 · 已睡{formatDurationChinese(liveSleepMinutes,true)}</button>
+            <button type="button" disabled={readOnly} className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-1.5 bg-transparent text-left text-inherit" onClick={()=>openComposer('SLEEP',{patch:{babyId:resolvedSelectedBabyId}})}><Moon size={15} className="shrink-0"/><span>正在睡觉 · {stamp(sleep.startTime)} 入睡 · 已睡{formatDurationChinese(liveSleepMinutes,true)}</span></button>
             {!readOnly&&<button type="button" className="my-1 min-h-9 rounded-full bg-plum-600 px-3 font-semibold text-white" onClick={()=>openFinishSleep({recordId:sleep.id,babyId:resolvedSelectedBabyId,startTime:sleep.startTime})}>醒了</button>}
           </div>}
           {breast && (

@@ -72,7 +72,7 @@ export type DisplayRecord = FeedingRecordDisplay | HealthRecordDisplay
  * Format breast feeding duration details
  */
 export function formatBreastFeedingDetails(record: FeedingRecordDisplay) {
-  return `母乳亲喂（${formatNursingSide('左侧', record.leftBreastSeconds, record.leftBreastDuration)} · ${formatNursingSide('右侧', record.rightBreastSeconds, record.rightBreastDuration)}）`
+  return `亲喂（${formatNursingSide('左', record.leftBreastSeconds, record.leftBreastDuration, true)} · ${formatNursingSide('右', record.rightBreastSeconds, record.rightBreastDuration, true)}）`
 }
 
 /**

@@ -71,12 +71,13 @@ export function lastNursingSide(record: NursingRecordValues): BreastSide | null 
     const { left, right } = nursingSeconds(record);
     return left > 0 && right === 0 ? 'left' : right > 0 && left === 0 ? 'right' : null;
 }
-export function formatNursingSide(side: string, seconds: number | null | undefined, minutes: number | null | undefined) {
+export function formatNursingSide(side: string, seconds: number | null | undefined, minutes: number | null | undefined, compact = false) {
     if (seconds != null) {
         const m = Math.floor(seconds / 60), s = seconds % 60;
+        if (compact) return `${side}${s ? `${m ? `${m}分` : ''}${s}秒` : `${m}分`}`;
         return `${side}${s ? `${m}分${s}秒` : `${m}分钟`}`;
     }
-    return `${side}${minutes == null ? '未记录' : `${minutes}分钟`}`;
+    return `${side}${minutes == null ? '未记录' : `${minutes}${compact ? '分' : '分钟'}`}`;
 }
 
 export function nursingSecondsForEdit(record: NursingRecordValues, leftMinutes: string, rightMinutes: string) {

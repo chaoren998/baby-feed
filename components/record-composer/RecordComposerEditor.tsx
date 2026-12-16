@@ -17,6 +17,7 @@ import {
 import FeedingRecordFields from '@/components/FeedingRecordFields'
 import HealthRecordFields, { getHealthFieldValidationMessage } from '@/components/HealthRecordFields'
 import { invalidateRecordRelatedCaches } from '@/lib/cache-helpers'
+import { resolveSleepTimerTime } from '@/lib/sleep-timer-times'
 import {
   buildFeedingRecordPayload,
   getFeedingValidationMessage,
@@ -223,10 +224,14 @@ export default function RecordComposerEditor({
     if (!draft.babyId) return '请先选择宝宝'
     if(type==='SLEEP'&&!draft.sleepEndTime)return '请选择醒来时间'
     if (kind === 'feeding') return getFeedingValidationMessage(type as FeedingType, feedingValues)
-    if (kind === 'health') return getHealthFieldValidationMessage(type as HealthType, healthValues)
+    if (kind === 'health') return getHealthFieldValidationMessage(type as HealthType, type === 'SLEEP' ? {
+      ...healthValues,
+      sleepStartTime: resolveSleepTimerTime(draft.sleepStartTime, draft.sleepTimerStartTime),
+      sleepEndTime: draft.sleepEndTime ? resolveSleepTimerTime(draft.sleepEndTime, draft.sleepTimerEndTime) : '',
+    } : healthValues)
     if (!draft.memoTitle.trim()) return '请输入备忘标题'
     return ''
-  }, [draft.babyId, draft.memoTitle, draft.sleepEndTime, feedingValues, healthValues, kind, type])
+  }, [draft.babyId, draft.memoTitle, draft.sleepStartTime, draft.sleepEndTime, draft.sleepTimerStartTime, draft.sleepTimerEndTime, feedingValues, healthValues, kind, type])
 
   const update = (patch: DraftPatch) => onChange(patch)
 
@@ -297,8 +302,11 @@ export default function RecordComposerEditor({
       }
 
       if(type==='SLEEP'){
+        body.sleepStartTime = resolveSleepTimerTime(draft.sleepStartTime, draft.sleepTimerStartTime)
+        body.sleepEndTime = resolveSleepTimerTime(draft.sleepEndTime, draft.sleepTimerEndTime)
+        body.recordedAt = body.sleepEndTime
         const res=await fetch(`/api/health?babyId=${encodeURIComponent(draft.babyId)}&date=${draft.sleepStartTime.slice(0,10)}&type=SLEEP`)
-        if(res.ok){const rows=await res.json();const conflict=rows.find((row:{id:string;sleepStartTime:string;sleepEndTime:string|null})=>row.id!==draft.editingRecordId&&row.sleepStartTime&&Date.parse(row.sleepStartTime)<Date.parse(toBeijingISO(draft.sleepEndTime))&&(!row.sleepEndTime||Date.parse(row.sleepEndTime)>Date.parse(toBeijingISO(draft.sleepStartTime))))
+        if(res.ok){const rows=await res.json();const conflict=rows.find((row:{id:string;sleepStartTime:string;sleepEndTime:string|null})=>row.id!==draft.editingRecordId&&row.sleepStartTime&&Date.parse(row.sleepStartTime)<Date.parse(body.sleepEndTime as string)&&(!row.sleepEndTime||Date.parse(row.sleepEndTime)>Date.parse(body.sleepStartTime as string)))
           if(conflict)throw new Error(`与 ${formatBeijingTime(conflict.sleepStartTime)} 开始的睡眠重叠，请核对时间。`)
         }
       }
@@ -334,7 +342,7 @@ export default function RecordComposerEditor({
 
   const isClosingOngoingSleep = type === 'SLEEP' && Boolean(draft.editingRecordId)
   const activeSleepTimer = !draft.backfill && !isClosingOngoingSleep && timer?.kind === 'sleep' && timer.babyId === draft.babyId ? timer : null
-  const sleepElapsed = activeSleepTimer ? Math.floor((timerNow - activeSleepTimer.startedAt) / 1000) : 0
+  const sleepElapsed = activeSleepTimer ? Math.max(0, Math.floor((timerNow - activeSleepTimer.startedAt) / 1000)) : 0
   const timerIsRunningForThisType = (type === 'SLEEP' && Boolean(activeSleepTimer))
   const isLiveTimerMode = !draft.backfill && !draft.feedingEnd && (type === 'SLEEP' && !isClosingOngoingSleep) && timerMode === 'timer'
   const showFormActions = !timerIsRunningForThisType && !isLiveTimerMode
