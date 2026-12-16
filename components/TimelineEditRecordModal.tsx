@@ -1,4 +1,5 @@
 'use client'
+import { nursingSecondsForEdit, nursingEditError } from '@/lib/nursing-records'
 import {diaperText, diaperStatusText} from '@/lib/diaper-details'
 
 import { useEffect, useState } from 'react'
@@ -226,7 +227,9 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
   }
 
   const feedingValidationMessage = isFeeding
-    ? getFeedingValidationMessage(currentFeedingType, feedingFieldValues)
+    ? currentFeedingType === 'BREAST_MILK'
+      ? nursingEditError(feedingRecord!, leftDuration, rightDuration)
+      : getFeedingValidationMessage(currentFeedingType, feedingFieldValues)
     : ''
 
   const resolvedValidationMessage = isFeeding ? feedingValidationMessage : validationMessage
@@ -246,10 +249,7 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
       data.startTime = timeISO
       Object.assign(data, buildFeedingRecordPayload(currentFeedingType, feedingFieldValues))
       if (currentFeedingType === 'BREAST_MILK') {
-        const leftChanged = Number(leftDuration) !== Math.round((feedingRecord?.leftBreastSeconds ?? (feedingRecord?.leftBreastDuration ?? 0) * 60) / 60)
-        const rightChanged = Number(rightDuration) !== Math.round((feedingRecord?.rightBreastSeconds ?? (feedingRecord?.rightBreastDuration ?? 0) * 60) / 60)
-        data.leftBreastSeconds = leftChanged ? Number(leftDuration || 0) * 60 : feedingRecord?.leftBreastSeconds
-        data.rightBreastSeconds = rightChanged ? Number(rightDuration || 0) * 60 : feedingRecord?.rightBreastSeconds
+        Object.assign(data, nursingSecondsForEdit(feedingRecord!, leftDuration, rightDuration))
       }
     } else {
       data.recordedAt = currentHealthType === 'SLEEP' ? toBeijingISO(sleepEndTime || sleepStartTime) : timeISO

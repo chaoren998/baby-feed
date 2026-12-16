@@ -140,6 +140,7 @@ export default function RecordComposerEditor({
   const [vaccineSuggestionsLoading, setVaccineSuggestionsLoading] = useState(false)
   const [selectedVaccineSuggestionKey, setSelectedVaccineSuggestionKey] = useState('')
   const formRef = useRef<HTMLFormElement>(null)
+  const submitLock = useRef(false)
   const meta = getRecordTypeMeta(type)
   const kind = getRecordKind(type)
 
@@ -241,6 +242,7 @@ export default function RecordComposerEditor({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (submitLock.current) return
     setSubmitAttempted(true)
 
     if (validationMessage) {
@@ -251,6 +253,7 @@ export default function RecordComposerEditor({
       return
     }
 
+    submitLock.current = true
     setLoading(true)
     setSubmitError('')
 
@@ -322,6 +325,7 @@ export default function RecordComposerEditor({
         isUpdate: isClosingOngoingSleep,
       })
     } catch (error) {
+      submitLock.current = false
       setSubmitError(error instanceof Error ? error.message : '保存失败，请重试')
     } finally {
       setLoading(false)

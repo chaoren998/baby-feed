@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { normalizeNursingInput, nursingSeconds, nursingInputError, nursingEndTime, lastNursingSide, formatNursingSide } from '../lib/nursing-records.ts'
+import { normalizeNursingInput, nursingSeconds, nursingInputError, nursingEndTime, lastNursingSide, formatNursingSide, nursingEditError, nursingSecondsForEdit } from '../lib/nursing-records.ts'
 import { normalizeDiaperInput, diaperStatusText, withStoolDefaults, diaperInputError } from '../lib/diaper-details.ts'
 import { touchSide, measure, setSideSeconds, originOf, timeLabel } from '../components/record-composer/breast-clock.ts'
 import { latestCareTimes } from '../lib/recent-care.ts'
@@ -128,4 +128,15 @@ test('explicit clearing of diaper details does not restore legacy selections', (
   const previous = {diaperType:'BOTH',stoolColor:'黄色',stoolShapes:'["糊状"]',stoolAmount:'适中',diaperRash:true,diaperStatus:'黄色 · 糊状 · 适中 · 红屁股：有'}
   const cleared = normalizeDiaperInput({stoolColor:null,stoolShapes:[],stoolAmount:null,diaperRash:null},previous)
   assert.deepEqual(cleared,{stoolColor:null,stoolShapes:null,stoolAmount:null,diaperRash:null,diaperStatus:null})
+})
+
+test('sub-minute nursing remains editable without rounding away its seconds', () => {
+  const short = {leftBreastSeconds:5,rightBreastSeconds:0,leftBreastDuration:1,rightBreastDuration:0}
+  assert.equal(nursingEditError(short,'0','0'),'')
+  assert.deepEqual(nursingSecondsForEdit(short,'0','0'),{leftBreastSeconds:5,rightBreastSeconds:0})
+  assert.equal(nursingEditError(short,'1','0'),'')
+  assert.deepEqual(nursingSecondsForEdit(short,'1','0'),{leftBreastSeconds:60,rightBreastSeconds:0})
+  assert.ok(nursingEditError(short,'100','0'))
+  assert.ok(nursingEditError(short,'1.5','0'))
+  assert.ok(nursingEditError({leftBreastSeconds:120,rightBreastSeconds:0},'0','0'))
 })

@@ -268,7 +268,8 @@ export default function Dashboard({
   const resolvedSelectedBabyId = onSelectBaby
     ? (selectedBabyId ?? internalSelectedBabyId)
     : internalSelectedBabyId
-  const hasInitialTodayData = !freshFetch && (initialTodayRecords.length > 0 || initialTodayHealthRecords.length > 0)
+  const initialDataDate = useRef(getBeijingToday())
+  const hasInitialTodayData = !freshFetch && initialDataDate.current === getBeijingToday() && (initialTodayRecords.length > 0 || initialTodayHealthRecords.length > 0)
 
   const router = useRouter()
   const [todayDate, setTodayDate] = useState(getBeijingToday)

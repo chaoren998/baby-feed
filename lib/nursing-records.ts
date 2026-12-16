@@ -78,3 +78,23 @@ export function formatNursingSide(side: string, seconds: number | null | undefin
     }
     return `${side}${minutes == null ? '未记录' : `${minutes}分钟`}`;
 }
+
+export function nursingSecondsForEdit(record: NursingRecordValues, leftMinutes: string, rightMinutes: string) {
+    const side = (seconds: number | null | undefined, previousMinutes: number | null | undefined, value: string) => {
+        const previous = seconds != null ? Math.round(seconds / 60) : previousMinutes ?? 0;
+        return Number(value || 0) !== previous ? Number(value || 0) * 60 : seconds;
+    };
+    return {
+        leftBreastSeconds: side(record.leftBreastSeconds, record.leftBreastDuration, leftMinutes),
+        rightBreastSeconds: side(record.rightBreastSeconds, record.rightBreastDuration, rightMinutes),
+    };
+}
+
+export function nursingEditError(record: NursingRecordValues, leftMinutes: string, rightMinutes: string) {
+    if (![leftMinutes, rightMinutes].every(value => value.trim() === '' || /^\d+$/.test(value.trim()))) return '请填写有效的亲喂分钟数';
+    const seconds = nursingSecondsForEdit(record, leftMinutes, rightMinutes);
+    const effective = nursingSeconds({...seconds, leftBreastDuration: Number(leftMinutes || 0), rightBreastDuration: Number(rightMinutes || 0)});
+    if (effective.total <= 0) return '请至少填写一侧亲喂时长';
+    if (effective.total > MAX_NURSING_SECONDS) return '两侧亲喂合计最多 99 分 59 秒';
+    return '';
+}

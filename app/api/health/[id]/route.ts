@@ -146,7 +146,7 @@ export async function PUT(
       adGiven: adGiven === undefined ? existingRecord.adGiven : adGiven,
       vitaminDGiven: vitaminDGiven === undefined ? existingRecord.vitaminDGiven : vitaminDGiven,
       customName: customName === undefined ? existingRecord.customName : customName,
-      toothCodes: toothCodes === undefined ? existingRecord.toothEruptions.map(item => item.toothCode) : toothCodes,
+      toothCodes: nextType === 'TOOTH_ERUPTION' ? (toothCodes === undefined ? existingRecord.toothEruptions.map(item => item.toothCode) : toothCodes) : null,
       sleepStartTime: body.sleepStartTime === undefined ? (existingRecord.sleepStartTime ? existingRecord.sleepStartTime.toISOString() : null) : body.sleepStartTime,
       sleepEndTime: body.sleepEndTime === undefined ? (existingRecord.sleepEndTime ? existingRecord.sleepEndTime.toISOString() : null) : body.sleepEndTime,
       sleepQuality: body.sleepQuality === undefined ? existingRecord.sleepQuality : body.sleepQuality,
