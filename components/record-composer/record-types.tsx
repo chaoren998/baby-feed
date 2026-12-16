@@ -25,11 +25,17 @@ export type ComposerRecordKind = 'feeding' | 'health' | 'memo'
 export interface BabyOption {
   id: string
   name: string
+  role?: string
 }
 
 export interface ComposerDraft {
   babyId: string
   eventTime: string
+  feedingEnd?: string
+  measuredSeconds?: number
+  firstSide?: 'left'|'right'
+  finalSide?: 'left'|'right'
+  backfill?: boolean
   notes: string
   leftBreastDuration: string
   rightBreastDuration: string
@@ -77,6 +83,12 @@ export type ActiveRecordTimer =
       babyId: string
       side: 'left' | 'right'
       startedAt: number
+      origin?: number
+      pausedAt?: number
+      pausedMs?: number
+      lastPausedSide?: 'left' | 'right'
+      lastFed?: 'left' | 'right'
+      firstSide?: 'left'|'right'
       leftSeconds: number
       rightSeconds: number
     }
@@ -118,7 +130,7 @@ export const recordTypeGroups: RecordTypeGroup[] = [
   {
     label: '日常',
     types: [
-      { type: 'DIAPER', label: '尿布', description: '小便、大便或都有', icon: Baby, tone: 'amber' },
+      { type: 'DIAPER', label: '尿布', description: '嘘嘘、臭臭或都有', icon: Baby, tone: 'amber' },
       { type: 'SLEEP', label: '睡眠', description: '开始计时或补记睡眠', icon: Moon, tone: 'plum' },
       { type: 'AD_VITAMIN', label: 'AD / 维D', description: '分别记录两种补充剂', icon: Pill, tone: 'orange' },
       { type: 'MEMO', label: '备忘', description: '添加待办或提醒', icon: CalendarCheck, tone: 'indigo' },
@@ -219,11 +231,11 @@ export function createComposerDraft(babyId: string, eventTime: string): Composer
     vaccineTotalDoses: '',
     diaperType: 'PEE',
     diaperStatus: '',
-    adGiven: true,
+    adGiven: false,
     vitaminDGiven: false,
     customName: '',
     sleepStartTime: '',
-    sleepEndTime: '',
+    sleepEndTime: eventTime,
     sleepQuality: '',
     editingRecordId: null,
     toothCodes: [],

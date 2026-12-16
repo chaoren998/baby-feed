@@ -21,6 +21,7 @@ export interface PreloadedStatsDay {
   totalFormulaAmount: number
   solidFoodCount: number
   adGiven: boolean
+  diaperCount: number
   peeCount: number
   poopCount: number
   nightFeedingCount: number
@@ -116,7 +117,8 @@ function createEmptyStatsDay(date: string): PreloadedStatsDay {
     totalFormulaAmount: 0,
     solidFoodCount: 0,
     adGiven: false,
-    peeCount: 0,
+    diaperCount: 0,
+        peeCount: 0,
     poopCount: 0,
     nightFeedingCount: 0,
     sleepDurationMinutes: 0,
@@ -327,6 +329,7 @@ async function getPreloadedStatsForBaby(userId: string, babyId: string, days = 7
       } else if (record.type === 'AD_VITAMIN' && record.adGiven) {
         dayStats.adGiven = true
       } else if (record.type === 'DIAPER') {
+        dayStats.diaperCount += 1
         if (record.diaperType === 'PEE' || record.diaperType === 'BOTH') {
           dayStats.peeCount += 1
         }

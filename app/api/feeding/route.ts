@@ -9,6 +9,7 @@ import { noStoreHeaders, getBeijingDayRange } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 import { emitFeedingCreated } from '@/lib/webhook-service'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
+import { normalizeNursingInput, nursingEndTime } from '@/lib/nursing-records'
 import { requireBabyAccess } from '@/lib/baby-access'
 
 export async function GET(request: NextRequest) {
@@ -54,6 +55,15 @@ export async function GET(request: NextRequest) {
     const access = await requireBabyAccess(session.user.id, babyId)
     if (!access.ok) {
       return NextResponse.json({ error: access.error }, { status: access.status, headers: noStoreHeaders })
+    }
+
+    if (searchParams.get('latestNursing') === '1') {
+      const record = await prisma.feedingRecord.findFirst({
+        where: { babyId, type: 'BREAST_MILK', startTime: { lte: new Date() } },
+        orderBy: [{ startTime: 'desc' }, { createdAt: 'desc' }],
+        select: { id: true, startTime: true, leftBreastDuration: true, rightBreastDuration: true, leftBreastSeconds: true, rightBreastSeconds: true, lastBreastSide: true },
+      })
+      return NextResponse.json(record, { headers: noStoreHeaders })
     }
 
     const whereClause: Record<string, unknown> = { babyId }
@@ -145,8 +155,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '无效的喂养类型' }, { status: 400, headers: noStoreHeaders })
     }
 
-    const typedLeftBreastDuration = typeof leftBreastDuration === 'number' ? leftBreastDuration : undefined
-    const typedRightBreastDuration = typeof rightBreastDuration === 'number' ? rightBreastDuration : undefined
+    const nursing = normalizeNursingInput(body)
     const typedBreastMilkAmount = typeof breastMilkAmount === 'number' ? breastMilkAmount : undefined
     const typedFormulaAmount = typeof formulaAmount === 'number' ? formulaAmount : undefined
     const typedSolidFoodName = typeof body.solidFoodName === 'string' ? body.solidFoodName : undefined
@@ -164,15 +173,14 @@ export async function POST(request: NextRequest) {
         data: {
           babyId,
           type: typedType,
-          leftBreastDuration: typedType === 'BREAST_MILK' ? (typedLeftBreastDuration ?? null) : null,
-          rightBreastDuration: typedType === 'BREAST_MILK' ? (typedRightBreastDuration ?? null) : null,
+          ...(typedType === 'BREAST_MILK' ? nursing : {}),
           breastMilkAmount: typedType === 'BREAST_MILK_BOTTLE' ? (typedBreastMilkAmount ?? null) : null,
           formulaAmount: typedType === 'FORMULA' ? (typedFormulaAmount ?? null) : null,
           solidFoodName: typedType === 'SOLID_FOOD' ? (typedSolidFoodName ?? null) : null,
           solidFoodAmount: typedType === 'SOLID_FOOD' ? (typedSolidFoodAmount ?? null) : null,
           adGiven: null,
           startTime: new Date(startTime),
-          endTime: typedEndTime ? new Date(typedEndTime) : null,
+          endTime: typedType === 'BREAST_MILK' && (body.leftBreastSeconds != null || body.rightBreastSeconds != null) ? new Date(nursingEndTime(startTime, nursing)) : typedEndTime ? new Date(typedEndTime) : null,
           notes: typedNotes,
           createdBy: session.user.id,
         },

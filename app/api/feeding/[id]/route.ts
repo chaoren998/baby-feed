@@ -9,6 +9,7 @@ import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 import { emitFeedingUpdated, emitFeedingDeleted } from '@/lib/webhook-service'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
+import { normalizeNursingInput, nursingEndTime } from '@/lib/nursing-records'
 import { requireBabyAccess } from '@/lib/baby-access'
 
 export async function PUT(
@@ -113,17 +114,21 @@ export async function PUT(
       return NextResponse.json({ error: '结束时间格式不正确' }, { status: 400, headers: noStoreHeaders })
     }
 
+    const inputValidation = validateFeedingInput({...body, type: undefined})
+    if (!inputValidation.valid) return NextResponse.json({error: inputValidation.error}, {status: 400, headers: noStoreHeaders})
+    const nursing = normalizeNursingInput(body, existingRecord)
+    const recalculateEnd = nextType === 'BREAST_MILK' && (startTime !== undefined || leftBreastDuration !== undefined || rightBreastDuration !== undefined || body.leftBreastSeconds !== undefined || body.rightBreastSeconds !== undefined)
+    const derivedEndTime = recalculateEnd ? nursingEndTime(nextStartTime, nursing) : nextEndTime
     const normalizedBody = {
+      ...nursing,
       type: nextType,
-      leftBreastDuration: leftBreastDuration === undefined ? existingRecord.leftBreastDuration : leftBreastDuration,
-      rightBreastDuration: rightBreastDuration === undefined ? existingRecord.rightBreastDuration : rightBreastDuration,
       breastMilkAmount: breastMilkAmount === undefined ? existingRecord.breastMilkAmount : breastMilkAmount,
       formulaAmount: formulaAmount === undefined ? existingRecord.formulaAmount : formulaAmount,
       solidFoodName: body.solidFoodName === undefined ? existingRecord.solidFoodName : body.solidFoodName,
       solidFoodAmount: body.solidFoodAmount === undefined ? existingRecord.solidFoodAmount : body.solidFoodAmount,
       adGiven: adGiven === undefined ? existingRecord.adGiven : adGiven,
       startTime: nextStartTime,
-      endTime: nextEndTime,
+      endTime: derivedEndTime,
       notes: notes === undefined ? existingRecord.notes : notes,
     }
 
@@ -136,19 +141,21 @@ export async function PUT(
       type: nextType,
       leftBreastDuration: null as number | null,
       rightBreastDuration: null as number | null,
+      leftBreastSeconds: null as number | null,
+      rightBreastSeconds: null as number | null,
+      lastBreastSide: null as string | null,
       breastMilkAmount: null as number | null,
       formulaAmount: null as number | null,
       solidFoodName: null as string | null,
       solidFoodAmount: null as string | null,
       adGiven: normalizedBody.adGiven === undefined ? null : normalizedBody.adGiven as boolean | null,
       startTime: new Date(nextStartTime),
-      endTime: nextEndTime ? new Date(nextEndTime) : null,
+      endTime: derivedEndTime ? new Date(derivedEndTime) : null,
       notes: normalizedBody.notes === undefined ? null : normalizedBody.notes as string | null,
     }
 
     if (nextType === 'BREAST_MILK') {
-      normalizedData.leftBreastDuration = normalizedBody.leftBreastDuration === undefined ? null : normalizedBody.leftBreastDuration as number | null
-      normalizedData.rightBreastDuration = normalizedBody.rightBreastDuration === undefined ? null : normalizedBody.rightBreastDuration as number | null
+      Object.assign(normalizedData, nursing)
     } else if (nextType === 'BREAST_MILK_BOTTLE') {
       normalizedData.breastMilkAmount = normalizedBody.breastMilkAmount === undefined ? null : normalizedBody.breastMilkAmount as number | null
     } else if (nextType === 'FORMULA') {

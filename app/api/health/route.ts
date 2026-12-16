@@ -12,6 +12,7 @@ import { findReconcilableOpenSleep } from '@/lib/sleep-trend'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
 import { syncAutoVaccineReminders } from '@/lib/reminder-auto-vaccine'
 import { formatToothNames, groupToothEruptionsByRecord, type PrimaryToothCode } from '@/lib/tooth-eruptions'
+import { normalizeDiaperInput } from '@/lib/diaper-details'
 import { requireBabyAccess } from '@/lib/baby-access'
 
 export async function GET(request: NextRequest) {
@@ -192,6 +193,7 @@ export async function POST(request: NextRequest) {
     const typedVaccineDoseNumber = typeof vaccineDoseNumber === 'number' ? vaccineDoseNumber : undefined
     const typedVaccineTotalDoses = typeof vaccineTotalDoses === 'number' ? vaccineTotalDoses : undefined
     const typedDiaperType = typeof diaperType === 'string' ? diaperType : undefined
+    const diaper = normalizeDiaperInput(body)
     const typedDiaperStatus = typeof diaperStatus === 'string' ? diaperStatus : undefined
     const typedAdGiven = typeof adGiven === 'boolean' ? adGiven : undefined
     const typedVitaminDGiven = typeof vitaminDGiven === 'boolean' ? vitaminDGiven : undefined
@@ -310,7 +312,7 @@ export async function POST(request: NextRequest) {
           vaccineDoseNumber: typedType === 'VACCINE' ? (typedVaccineDoseNumber ?? null) : null,
           vaccineTotalDoses: typedType === 'VACCINE' ? (typedVaccineTotalDoses ?? null) : null,
           diaperType: typedType === 'DIAPER' ? (typedDiaperType ?? null) : null,
-          diaperStatus: typedType === 'DIAPER' ? (typedDiaperStatus ?? null) : null,
+          ...(typedType === 'DIAPER' ? diaper : {}),
           adGiven: typedType === 'AD_VITAMIN' ? (typedAdGiven ?? null) : null,
           vitaminDGiven: typedType === 'AD_VITAMIN' ? (typedVitaminDGiven ?? null) : null,
           customName: typedType === 'CUSTOM' ? (typedCustomName?.trim() || null) : null,

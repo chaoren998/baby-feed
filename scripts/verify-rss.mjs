@@ -200,17 +200,26 @@ try {
   await call(`/api/rss-subscriptions/${subscription.id}`, { method: 'DELETE' })
   await call(url(rotated.token), { user: null, expected: 401 })
 
-  // The database itself rejects subscriptions for another user's baby.
+  // Family membership authorizes subscriptions; foreign keys still require an existing baby.
   await assert.rejects(() => client.execute({
     sql: 'INSERT INTO "RssSubscription" (id,userId,babyId,name,tokenHash,updatedAt) VALUES (?,?,?,?,?,?)',
-    args: [id(), users[0].id, babies[1].id, 'invalid', hash('invalid'), new Date().toISOString()],
+    args: [id(), users[0].id, id(), 'invalid', hash('invalid'), new Date().toISOString()],
   }))
+  const sharedAt = new Date().toISOString()
+  await client.execute({
+    sql: 'INSERT INTO "BabyMember" (id,babyId,userId,role,createdAt,updatedAt) VALUES (?,?,?,?,?,?)',
+    args: [id(), babies[1].id, users[0].id, 'VIEWER', sharedAt, sharedAt],
+  })
+  const shared = await (await call('/api/rss-subscriptions', { method: 'POST', body: { ...config, babyId: babies[1].id }, expected: 201 })).json()
+  assert.equal(shared.babyId, babies[1].id)
+  await call(`/api/rss-subscriptions/${shared.id}`, { user: users[1], expected: 404 })
+  await call(`/api/rss-subscriptions/${shared.id}`, { method: 'DELETE' })
   const cascade = await create()
   await call(`/api/babies/${babies[0].id}`, { method: 'DELETE' })
   await call(`/api/rss/feeding/${cascade.id}?token=${cascade.token}`, { user: null, expected: 401 })
   const remaining = await client.execute('SELECT * FROM "RssSubscription"')
   assert.equal(remaining.rows.length, 0)
-  console.log(`RSS integration passed: ${checks} HTTP checks, repeated migrations, database ownership and cascading deletion.`)
+  console.log(`RSS integration passed: ${checks} HTTP checks, repeated migrations, family authorization, subscriber isolation and cascading deletion.`)
 } catch (error) {
   console.error(error)
   if (serverLog) console.error(serverLog)

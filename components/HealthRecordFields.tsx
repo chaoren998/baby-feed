@@ -1,4 +1,6 @@
 'use client'
+import { withStoolDefaults } from '@/lib/diaper-details'
+import {DiaperFields,SleepFields} from './CareFields'
 
 import { useEffect, useMemo, useState } from 'react'
 import { Pill } from 'lucide-react'
@@ -557,8 +559,8 @@ export default function HealthRecordFields({
 
   if (type === 'DIAPER') {
     const diaperOptions: { value: DiaperType; label: string; icons: string[] }[] = [
-      { value: 'PEE', label: '小便', icons: ['💧'] },
-      { value: 'POOP', label: '大便', icons: ['💩'] },
+      { value: 'PEE', label: '嘘嘘', icons: ['💧'] },
+      { value: 'POOP', label: '臭臭', icons: ['💩'] },
       { value: 'BOTH', label: '都有', icons: ['💧', '💩'] },
     ]
     return (
@@ -570,7 +572,11 @@ export default function HealthRecordFields({
                 key={option.value}
                 type="button"
                 aria-pressed={values.diaperType === option.value}
-                onClick={() => setters.setDiaperType(option.value)}
+                onClick={() => {
+                  if (option.value === values.diaperType) return
+                  if (option.value !== 'PEE') setters.setDiaperStatus(withStoolDefaults(values.diaperStatus))
+                  setters.setDiaperType(option.value)
+                }}
                 className={`mobile-touch-target ${mode === 'create' ? 'min-h-[78px] ' : ''}rounded-lg border px-2 py-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                   values.diaperType === option.value
                     ? 'border-amber-500 bg-amber-50'
@@ -589,179 +595,13 @@ export default function HealthRecordFields({
             )
           })}
         </div>
-        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
-            状态（可选）
-          </label>
-          <input
-            type="text"
-            value={values.diaperStatus}
-            onChange={(e) => setters.setDiaperStatus(e.target.value)}
-            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
-            placeholder="例如：正常、稀便等"
-          />
-        </div>
+        <DiaperFields status={values.diaperStatus} includeStool={values.diaperType!=='PEE'} change={setters.setDiaperStatus} />
       </div>
     )
   }
 
   if (type === 'SLEEP') {
-    const showSleepError = !!validationMessage
-
-    // Calculate current duration from start and end time
-    const currentDurationMinutes = (() => {
-      if (!values.sleepStartTime || !values.sleepEndTime) return 0
-      const start = new Date(values.sleepStartTime).getTime()
-      const end = new Date(values.sleepEndTime).getTime()
-      if (end <= start) return 0
-      return Math.round((end - start) / (60 * 1000))
-    })()
-
-    const durationPresets = [
-      { label: '30分钟', minutes: 30 },
-      { label: '1小时', minutes: 60 },
-      { label: '1.5小时', minutes: 90 },
-      { label: '2小时', minutes: 120 },
-      { label: '3小时', minutes: 180 },
-      { label: '整晚', minutes: 600 },
-    ]
-
-    const handleDurationSelect = (minutes: number) => {
-      if (!values.sleepStartTime) return
-      const start = new Date(values.sleepStartTime)
-      const end = new Date(start.getTime() + minutes * 60 * 1000)
-      // Format to datetime-local string (YYYY-MM-DDTHH:MM)
-      const pad = (n: number) => String(n).padStart(2, '0')
-      const endStr = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}T${pad(end.getHours())}:${pad(end.getMinutes())}`
-      setters.setSleepEndTime(endStr)
-    }
-
-    const handleCustomDuration = (value: string) => {
-      const minutes = parseInt(value, 10)
-      if (minutes > 0 && values.sleepStartTime) {
-        handleDurationSelect(minutes)
-      } else if (!value) {
-        setters.setSleepEndTime('')
-      }
-    }
-
-    const formatDurationDisplay = (minutes: number) => {
-      if (minutes <= 0) return ''
-      const h = Math.floor(minutes / 60)
-      const m = minutes % 60
-      if (h === 0) return `${m}分钟`
-      if (m === 0) return `${h}小时`
-      return `${h}小时${m}分钟`
-    }
-
-    return (
-      <div className="space-y-2.5">
-        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
-            入睡时间
-          </label>
-          <input
-            type="datetime-local"
-            value={values.sleepStartTime}
-            onChange={(e) => {
-              setters.setSleepStartTime(e.target.value)
-              // If duration was set, recalculate end time based on new start
-              if (currentDurationMinutes > 0 && e.target.value) {
-                const start = new Date(e.target.value)
-                const end = new Date(start.getTime() + currentDurationMinutes * 60 * 1000)
-                const pad = (n: number) => String(n).padStart(2, '0')
-                const endStr = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}T${pad(end.getHours())}:${pad(end.getMinutes())}`
-                setters.setSleepEndTime(endStr)
-              }
-            }}
-            aria-invalid={showSleepError}
-            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
-          />
-          {showSleepError ? (
-            <p className="mt-1.5 text-sm text-red-600">{validationMessage}</p>
-          ) : null}
-        </div>
-
-        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label className="block text-sm font-medium text-foreground-soft">
-              睡眠时长（可选）
-            </label>
-            {currentDurationMinutes > 0 ? (
-              <span className="rounded-full bg-clay-100 px-2 py-0.5 text-xs font-medium text-clay-700">
-                {formatDurationDisplay(currentDurationMinutes)}
-              </span>
-            ) : null}
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-            {durationPresets.map((preset) => (
-              <button
-                key={preset.minutes}
-                type="button"
-                disabled={!values.sleepStartTime}
-                onClick={() => handleDurationSelect(preset.minutes)}
-                className={`mobile-touch-target rounded-xl border-2 px-2 py-2 text-center text-xs font-medium transition ${
-                  currentDurationMinutes === preset.minutes
-                    ? 'border-clay-500 bg-clay-50 text-clay-700'
-                    : values.sleepStartTime
-                      ? 'border-border-strong text-foreground-soft hover:border-border-strong'
-                      : 'cursor-not-allowed border-border-soft text-foreground-subtle'
-                }`}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <input
-              type="number"
-              inputMode="numeric"
-              min="1"
-              disabled={!values.sleepStartTime}
-              placeholder="自定义分钟数"
-              value={currentDurationMinutes > 0 && !durationPresets.some(p => p.minutes === currentDurationMinutes) ? currentDurationMinutes : ''}
-              onChange={(e) => handleCustomDuration(e.target.value)}
-              className="w-full rounded-xl border border-border-strong px-3 py-2 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-foreground-subtle"
-            />
-            <span className="shrink-0 text-xs text-foreground-muted">分钟</span>
-          </div>
-          {!values.sleepStartTime ? (
-            <p className="mt-1.5 text-xs text-foreground-subtle">请先填写入睡时间</p>
-          ) : null}
-        </div>
-
-        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
-            睡醒时间（可选）
-          </label>
-          <input
-            type="datetime-local"
-            value={values.sleepEndTime}
-            disabled={!values.sleepStartTime}
-            onChange={(e) => setters.setSleepEndTime(e.target.value)}
-            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-foreground-subtle"
-          />
-          {values.sleepStartTime && currentDurationMinutes > 0 ? (
-            <p className="mt-1.5 text-xs text-foreground-muted">
-              睡眠时长：{formatDurationDisplay(currentDurationMinutes)}
-            </p>
-          ) : null}
-        </div>
-
-        <div className={mode === 'create' ? 'rounded-2xl bg-surface-muted p-3' : ''}>
-          <label className="mb-1.5 block text-sm font-medium text-foreground-soft">
-            睡眠质量（可选）
-          </label>
-          <input
-            type="text"
-            value={values.sleepQuality}
-            onChange={(e) => setters.setSleepQuality(e.target.value)}
-            className="w-full rounded-xl border border-border-strong px-3 py-2.5 text-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand-500"
-            placeholder="例如：安稳、易醒"
-          />
-        </div>
-      </div>
-    )
+    return <SleepFields start={values.sleepStartTime} end={values.sleepEndTime} quality={values.sleepQuality} onStart={setters.setSleepStartTime} onEnd={setters.setSleepEndTime} onQuality={setters.setSleepQuality} edit={Boolean(currentRecordId)} />
   }
 
   if (type === 'CUSTOM') {

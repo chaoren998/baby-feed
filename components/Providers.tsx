@@ -1,6 +1,7 @@
 'use client'
 
 import type { Session } from 'next-auth'
+import { usePathname } from 'next/navigation'
 import { SessionProvider } from 'next-auth/react'
 import Navbar from './Navbar'
 import { CopyToastProvider } from './CopyToast'
@@ -13,12 +14,13 @@ export function Providers({
   children: React.ReactNode
   session: Session | null
 }) {
+  const fullPage = usePathname() === '/nursing'
   return (
     <SessionProvider session={session}>
       <CopyToastProvider>
         <RecordComposerProvider>
-          <Navbar />
-          <main className="min-h-screen bg-surface-muted pt-safe pb-safe-tabbar md:pb-0">
+          {!fullPage && <Navbar />}
+          <main className={fullPage ? 'bg-surface-muted' : 'min-h-screen bg-surface-muted pt-safe pb-safe-tabbar md:pb-0'}>
             {children}
           </main>
         </RecordComposerProvider>

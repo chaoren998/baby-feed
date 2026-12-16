@@ -20,6 +20,9 @@ export interface PreloadedTimelineFeedingRecord {
   endTime: string | null
   leftBreastDuration: number | null
   rightBreastDuration: number | null
+  leftBreastSeconds: number | null
+  rightBreastSeconds: number | null
+  lastBreastSide: string | null
   breastMilkAmount: number | null
   formulaAmount: number | null
   solidFoodName: string | null
@@ -46,6 +49,10 @@ export interface PreloadedTimelineHealthRecord {
   vaccineTotalDoses: number | null
   diaperType: string | null
   diaperStatus: string | null
+  stoolColor: string | null
+  stoolShapes: string | null
+  stoolAmount: string | null
+  diaperRash: boolean | null
   adGiven: boolean | null
   vitaminDGiven: boolean | null
   customName: string | null
@@ -133,6 +140,9 @@ async function getPreloadedTimelineRecords(userId: string, babyId: string, dateS
         endTime: true,
         leftBreastDuration: true,
         rightBreastDuration: true,
+        leftBreastSeconds: true,
+        rightBreastSeconds: true,
+        lastBreastSide: true,
         breastMilkAmount: true,
         formulaAmount: true,
         solidFoodName: true,
@@ -165,6 +175,10 @@ async function getPreloadedTimelineRecords(userId: string, babyId: string, dateS
         vaccineTotalDoses: true,
         diaperType: true,
         diaperStatus: true,
+        stoolColor: true,
+        stoolShapes: true,
+        stoolAmount: true,
+        diaperRash: true,
         adGiven: true,
         vitaminDGiven: true,
         customName: true,

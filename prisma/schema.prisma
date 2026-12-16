@@ -173,6 +173,9 @@ model FeedingRecord {
   type                String
   leftBreastDuration  Int?
   rightBreastDuration Int?
+  leftBreastSeconds   Int?
+  rightBreastSeconds  Int?
+  lastBreastSide      String?
   breastMilkAmount    Float?
   formulaAmount       Float?
   solidFoodName       String?
@@ -206,6 +209,10 @@ model HealthRecord {
   vaccineTotalDoses   Int?
   diaperType          String?
   diaperStatus        String?
+  stoolColor          String?
+  stoolShapes         String?
+  stoolAmount         String?
+  diaperRash          Boolean?
   adGiven             Boolean?
   vitaminDGiven       Boolean?
   customName          String?

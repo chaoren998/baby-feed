@@ -99,15 +99,12 @@ test('night list shows up to seven nights without a scrollbar and caps itself ab
   assert.doesNotMatch(cardSource, /sm:max-h-\[304px\]/)
 })
 
-test('the active timer bar is a compact collapsible pill, not a full-width card', () => {
+test('active timer entry shows time and opens the corresponding record', () => {
   assert.match(composerProviderSource, /data-active-timer-bar=""/)
-  assert.match(composerProviderSource, /pointer-events-none fixed inset-x-0 bottom-\[calc\(6\.5rem\+env\(safe-area-inset-bottom,0px\)\)\]/)
-  assert.match(composerProviderSource, /pointer-events-auto flex max-w-full items-center gap-1 rounded-full/)
-  assert.match(composerProviderSource, /updateTimerBarCollapsed\(true\)/)
-  assert.match(composerProviderSource, /updateTimerBarCollapsed\(false\)/)
-  assert.match(composerProviderSource, /bg-\[color:var\(--surface-glass\)\] p-1 shadow-card backdrop-blur-md/)
-  assert.doesNotMatch(composerProviderSource, /inset-x-3 bottom-\[calc\(7rem/)
-  assert.doesNotMatch(composerProviderSource, /shadow-\[0_12px_36px_rgba\(15,23,42,0\.18\)\]/)
+  assert.match(composerProviderSource, /pointer-events-none fixed inset-x-0 bottom-/)
+  assert.match(composerProviderSource, /openComposer\(activeTimer.kind === 'breast' \? 'BREAST_MILK' : 'SLEEP'/)
+  assert.match(composerProviderSource, /\{timerText\}/)
+  assert.doesNotMatch(composerProviderSource, /updateTimerBarCollapsed|switchBreastSide/)
 })
 
 test('every night row shows its own duration and the 0 点前 / 0 点后 split', () => {
@@ -167,7 +164,7 @@ test('daily trend charts reserve right margin for the last axis label', () => {
 })
 
 test('dashboard and timeline merge daily sleep intervals and dashboard exposes one-tap wake up', () => {
-  assert.match(dashboardSource, /buildSleepCycleDays\(sleepRecords\)\.find\(day => day\.date === todayStr\)/)
+  assert.match(dashboardSource, /buildSleepCycleDays\(sleepRecords.filter\(record => record.endTime\)\)[\s\S]*?\.find\(day => day\.date === todayStr\)/)
   assert.match(dashboardSource, /findActiveOngoingSleep\(sleepRecords\)/)
   assert.match(dashboardSource, /openFinishSleep\(\{/)
   assert.match(dashboardSource, /getDashboardSleepDisplayTime/)

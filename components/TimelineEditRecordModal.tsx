@@ -1,4 +1,6 @@
 'use client'
+import { nursingSecondsForEdit, nursingEditError } from '@/lib/nursing-records'
+import {diaperText, diaperStatusText} from '@/lib/diaper-details'
 
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
@@ -18,6 +20,8 @@ interface FeedingRecord {
   endTime?: string | null
   leftBreastDuration?: number | null
   rightBreastDuration?: number | null
+  leftBreastSeconds?: number | null
+  rightBreastSeconds?: number | null
   breastMilkAmount?: number | null
   formulaAmount?: number | null
   solidFoodName?: string | null
@@ -43,6 +47,10 @@ interface HealthRecord {
   vaccineTotalDoses?: number | null
   diaperType?: string | null
   diaperStatus?: string | null
+  stoolColor?: string | null
+  stoolShapes?: string | null
+  stoolAmount?: string | null
+  diaperRash?: boolean | null
   adGiven?: boolean | null
   vitaminDGiven?: boolean | null
   customName?: string | null
@@ -80,8 +88,8 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
   const [editTime, setEditTime] = useState(toBeijingDatetimeLocal(timeStr))
   const [editNotes, setEditNotes] = useState(record.notes || '')
 
-  const [leftDuration, setLeftDuration] = useState(String(feedingRecord?.leftBreastDuration || ''))
-  const [rightDuration, setRightDuration] = useState(String(feedingRecord?.rightBreastDuration || ''))
+  const [leftDuration, setLeftDuration] = useState(String(feedingRecord?.leftBreastSeconds != null ? Math.round(feedingRecord.leftBreastSeconds / 60) : feedingRecord?.leftBreastDuration || ''))
+  const [rightDuration, setRightDuration] = useState(String(feedingRecord?.rightBreastSeconds != null ? Math.round(feedingRecord.rightBreastSeconds / 60) : feedingRecord?.rightBreastDuration || ''))
   const [breastMilkAmt, setBreastMilkAmt] = useState(String(feedingRecord?.breastMilkAmount || ''))
   const [formulaAmt, setFormulaAmt] = useState(String(feedingRecord?.formulaAmount || ''))
   const [solidFoodName, setSolidFoodName] = useState(feedingRecord?.solidFoodName || '')
@@ -101,7 +109,7 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
   const [vaccineSuggestionsLoading, setVaccineSuggestionsLoading] = useState(false)
   const [selectedVaccineSuggestionKey, setSelectedVaccineSuggestionKey] = useState('')
   const [diaperType, setDiaperType] = useState(healthRecord?.diaperType || 'PEE')
-  const [diaperStatus, setDiaperStatus] = useState(healthRecord?.diaperStatus || '')
+  const [diaperStatus, setDiaperStatus] = useState(healthRecord ? diaperStatusText(healthRecord) : '')
   const [adGiven, setAdGiven] = useState(healthRecord?.adGiven ?? true)
   const [vitaminDGiven, setVitaminDGiven] = useState(healthRecord?.vitaminDGiven ?? false)
   const [customName, setCustomName] = useState(healthRecord?.customName || '')
@@ -219,7 +227,9 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
   }
 
   const feedingValidationMessage = isFeeding
-    ? getFeedingValidationMessage(currentFeedingType, feedingFieldValues)
+    ? currentFeedingType === 'BREAST_MILK'
+      ? nursingEditError(feedingRecord!, leftDuration, rightDuration)
+      : getFeedingValidationMessage(currentFeedingType, feedingFieldValues)
     : ''
 
   const resolvedValidationMessage = isFeeding ? feedingValidationMessage : validationMessage
@@ -238,9 +248,12 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
     if (isFeeding) {
       data.startTime = timeISO
       Object.assign(data, buildFeedingRecordPayload(currentFeedingType, feedingFieldValues))
+      if (currentFeedingType === 'BREAST_MILK') {
+        Object.assign(data, nursingSecondsForEdit(feedingRecord!, leftDuration, rightDuration))
+      }
     } else {
-      data.recordedAt = timeISO
-      Object.assign(data, buildHealthRecordPayload(currentHealthType, fieldValues))
+      data.recordedAt = currentHealthType === 'SLEEP' ? toBeijingISO(sleepEndTime || sleepStartTime) : timeISO
+      Object.assign(data, buildHealthRecordPayload(currentHealthType, {...fieldValues, diaperStatus:diaperText(diaperStatus,diaperType==='PEE')}))
     }
 
     onSave(data)
@@ -304,6 +317,7 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
           {(!healthRecord || currentHealthType !== 'SLEEP') ? (
             <RecordTimeField
               mode="edit"
+              label={isFeeding ? '开始时间' : currentHealthType==='DIAPER' ? '更换时间':'记录时间'}
               value={editTime}
               onChange={setEditTime}
             />

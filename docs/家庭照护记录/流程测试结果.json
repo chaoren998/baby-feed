@@ -1,0 +1,398 @@
+{
+  "result": "通过",
+  "checks": 98,
+  "cases": [
+    {
+      "label": "页面可访问 /",
+      "status": "通过"
+    },
+    {
+      "label": "页面可访问 /nursing",
+      "status": "通过"
+    },
+    {
+      "label": "页面可访问 /timeline",
+      "status": "通过"
+    },
+    {
+      "label": "页面可访问 /stats",
+      "status": "通过"
+    },
+    {
+      "label": "页面可访问 /settings",
+      "status": "通过"
+    },
+    {
+      "label": "页面可访问 /settings/quick-records",
+      "status": "通过"
+    },
+    {
+      "label": "页面可访问 /settings/reminders",
+      "status": "通过"
+    },
+    {
+      "label": "页面可访问 /settings/rss",
+      "status": "通过"
+    },
+    {
+      "label": "页面可访问 /settings/webhooks",
+      "status": "通过"
+    },
+    {
+      "label": "页面可访问 /settings/api-keys",
+      "status": "通过"
+    },
+    {
+      "label": "未登录无法读取记录",
+      "status": "通过"
+    },
+    {
+      "label": "未登录页面跳转到登录",
+      "status": "通过"
+    },
+    {
+      "label": "登录页面可访问",
+      "status": "通过"
+    },
+    {
+      "label": "登录防跨站令牌读取",
+      "status": "通过"
+    },
+    {
+      "label": "账号密码登录",
+      "status": "通过"
+    },
+    {
+      "label": "登录后会话有效",
+      "status": "通过"
+    },
+    {
+      "label": "账户信息读取",
+      "status": "通过"
+    },
+    {
+      "label": "家庭成员权限读取",
+      "status": "通过"
+    },
+    {
+      "label": "外部来源无法提交",
+      "status": "通过"
+    },
+    {
+      "label": "EDITOR 可以读取家庭记录",
+      "status": "通过"
+    },
+    {
+      "label": "VIEWER 可以读取家庭记录",
+      "status": "通过"
+    },
+    {
+      "label": "非家庭成员无法读取",
+      "status": "通过"
+    },
+    {
+      "label": "只读成员无法新增",
+      "status": "通过"
+    },
+    {
+      "label": "奶粉实时记录",
+      "status": "通过"
+    },
+    {
+      "label": "奶粉编辑时不能改入其他家庭记录",
+      "status": "通过"
+    },
+    {
+      "label": "瓶喂母乳记录",
+      "status": "通过"
+    },
+    {
+      "label": "辅食记录",
+      "status": "通过"
+    },
+    {
+      "label": "亲喂左右侧秒数记录",
+      "status": "通过"
+    },
+    {
+      "label": "不足一分钟亲喂",
+      "status": "通过"
+    },
+    {
+      "label": "亲喂备注编辑保留秒数",
+      "status": "通过"
+    },
+    {
+      "label": "家庭编辑者修改记录",
+      "status": "通过"
+    },
+    {
+      "label": "全新的亲喂上次侧别读取",
+      "status": "通过"
+    },
+    {
+      "label": "单侧修改保留另一侧秒数",
+      "status": "通过"
+    },
+    {
+      "label": "只读成员无法编辑",
+      "status": "通过"
+    },
+    {
+      "label": "非家庭成员无法编辑",
+      "status": "通过"
+    },
+    {
+      "label": "亲喂非法输入被拒绝 {\"leftBreastSeconds\":6000}",
+      "status": "通过"
+    },
+    {
+      "label": "亲喂非法输入被拒绝 {\"leftBreastSeconds\":-1}",
+      "status": "通过"
+    },
+    {
+      "label": "亲喂非法输入被拒绝 {\"leftBreastSeconds\":1.5}",
+      "status": "通过"
+    },
+    {
+      "label": "亲喂非法输入被拒绝 {\"leftBreastSeconds\":5000,\"rightBreastSeconds\":1000}",
+      "status": "通过"
+    },
+    {
+      "label": "亲喂非法输入被拒绝 {\"lastBreastSide\":\"invalid\"}",
+      "status": "通过"
+    },
+    {
+      "label": "亲喂结束不能晚于现在",
+      "status": "通过"
+    },
+    {
+      "label": "亲喂99分59秒边界",
+      "status": "通过"
+    },
+    {
+      "label": "亲喂补记到昨天",
+      "status": "通过"
+    },
+    {
+      "label": "上次亲喂不受旧补记覆盖",
+      "status": "通过"
+    },
+    {
+      "label": "历史时间轴能查到补记",
+      "status": "通过"
+    },
+    {
+      "label": "WEIGHT 新增",
+      "status": "通过"
+    },
+    {
+      "label": "WEIGHT 编辑",
+      "status": "通过"
+    },
+    {
+      "label": "HEIGHT 新增",
+      "status": "通过"
+    },
+    {
+      "label": "HEIGHT 编辑",
+      "status": "通过"
+    },
+    {
+      "label": "TEMPERATURE 新增",
+      "status": "通过"
+    },
+    {
+      "label": "TEMPERATURE 编辑",
+      "status": "通过"
+    },
+    {
+      "label": "MEDICATION 新增",
+      "status": "通过"
+    },
+    {
+      "label": "MEDICATION 编辑",
+      "status": "通过"
+    },
+    {
+      "label": "VACCINE 新增",
+      "status": "通过"
+    },
+    {
+      "label": "VACCINE 编辑",
+      "status": "通过"
+    },
+    {
+      "label": "AD_VITAMIN 新增",
+      "status": "通过"
+    },
+    {
+      "label": "AD_VITAMIN 编辑",
+      "status": "通过"
+    },
+    {
+      "label": "TOOTH_ERUPTION 新增",
+      "status": "通过"
+    },
+    {
+      "label": "TOOTH_ERUPTION 编辑",
+      "status": "通过"
+    },
+    {
+      "label": "CUSTOM 新增",
+      "status": "通过"
+    },
+    {
+      "label": "CUSTOM 编辑",
+      "status": "通过"
+    },
+    {
+      "label": "臭臭颜色形状量级红屁股独立保存",
+      "status": "通过"
+    },
+    {
+      "label": "编辑臭臭颜色保留其他字段",
+      "status": "通过"
+    },
+    {
+      "label": "切回嘘嘘清除臭臭保留红屁股",
+      "status": "通过"
+    },
+    {
+      "label": "旧尿布状态文本兼容",
+      "status": "通过"
+    },
+    {
+      "label": "形状重复被拒绝",
+      "status": "通过"
+    },
+    {
+      "label": "非法颜色被拒绝",
+      "status": "通过"
+    },
+    {
+      "label": "清除臭臭独立字段",
+      "status": "通过"
+    },
+    {
+      "label": "实时入睡创建",
+      "status": "通过"
+    },
+    {
+      "label": "重复点击入睡保持同一睡眠",
+      "status": "通过"
+    },
+    {
+      "label": "入睡时间向前校正",
+      "status": "通过"
+    },
+    {
+      "label": "醒来保存结束同一条睡眠",
+      "status": "通过"
+    },
+    {
+      "label": "倒置睡眠时间被拒绝",
+      "status": "通过"
+    },
+    {
+      "label": "睡眠跨午夜补记",
+      "status": "通过"
+    },
+    {
+      "label": "入睡日可查看跨日睡眠",
+      "status": "通过"
+    },
+    {
+      "label": "醒来日可查看跨日睡眠",
+      "status": "通过"
+    },
+    {
+      "label": "备忘安排未来时间",
+      "status": "通过"
+    },
+    {
+      "label": "备忘列表读取",
+      "status": "通过"
+    },
+    {
+      "label": "备忘标记完成",
+      "status": "通过"
+    },
+    {
+      "label": "自定义快捷记录保存",
+      "status": "通过"
+    },
+    {
+      "label": "自定义快捷记录重新读取",
+      "status": "通过"
+    },
+    {
+      "label": "无效快捷项目被拒绝",
+      "status": "通过"
+    },
+    {
+      "label": "统计汇总读取",
+      "status": "通过"
+    },
+    {
+      "label": "时间轴可用日期",
+      "status": "通过"
+    },
+    {
+      "label": "提醒规则创建",
+      "status": "通过"
+    },
+    {
+      "label": "提醒列表读取",
+      "status": "通过"
+    },
+    {
+      "label": "提醒规则编辑",
+      "status": "通过"
+    },
+    {
+      "label": "只读成员不能创建提醒",
+      "status": "通过"
+    },
+    {
+      "label": "提醒规则删除",
+      "status": "通过"
+    },
+    {
+      "label": "删除后提醒列表一致",
+      "status": "通过"
+    },
+    {
+      "label": "只读成员可以读取统计",
+      "status": "通过"
+    },
+    {
+      "label": "非家庭成员不能读取统计",
+      "status": "通过"
+    },
+    {
+      "label": "只读成员不能删除",
+      "status": "通过"
+    },
+    {
+      "label": "删除辅食测试记录",
+      "status": "通过"
+    },
+    {
+      "label": "删除尿布测试记录",
+      "status": "通过"
+    },
+    {
+      "label": "删除备忘测试记录",
+      "status": "通过"
+    },
+    {
+      "label": "删除后记录列表一致",
+      "status": "通过"
+    },
+    {
+      "label": "已删除记录无法编辑",
+      "status": "通过"
+    }
+  ]
+}

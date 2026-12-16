@@ -12,6 +12,8 @@ import {
   UtensilsCrossed,
   SmilePlus,
 } from 'lucide-react'
+import { diaperStatusText } from './diaper-details.ts'
+import { formatNursingSide } from './nursing-records.ts'
 import { formatBeijingTime } from '@/lib/time'
 
 // Shared interfaces for record display
@@ -22,6 +24,9 @@ export interface FeedingRecordDisplay {
   endTime?: string | null
   leftBreastDuration?: number | null
   rightBreastDuration?: number | null
+  leftBreastSeconds?: number | null
+  rightBreastSeconds?: number | null
+  lastBreastSide?: string | null
   breastMilkAmount?: number | null
   formulaAmount?: number | null
   solidFoodName?: string | null
@@ -46,6 +51,10 @@ export interface HealthRecordDisplay {
   vaccineTotalDoses?: number | null
   diaperType?: string | null
   diaperStatus?: string | null
+  stoolColor?: string | null
+  stoolShapes?: string | null
+  stoolAmount?: string | null
+  diaperRash?: boolean | null
   adGiven?: boolean | null
   vitaminDGiven?: boolean | null
   customName?: string | null
@@ -63,16 +72,7 @@ export type DisplayRecord = FeedingRecordDisplay | HealthRecordDisplay
  * Format breast feeding duration details
  */
 export function formatBreastFeedingDetails(record: FeedingRecordDisplay) {
-  const parts = [
-    record.leftBreastDuration ? `左${record.leftBreastDuration}` : null,
-    record.rightBreastDuration ? `右${record.rightBreastDuration}` : null,
-  ].filter((part): part is string => Boolean(part))
-
-  if (parts.length === 0) {
-    return '母乳亲喂'
-  }
-
-  return `母乳亲喂 (${parts.join(' ')}分钟)`
+  return `母乳亲喂（${formatNursingSide('左侧', record.leftBreastSeconds, record.leftBreastDuration)} · ${formatNursingSide('右侧', record.rightBreastSeconds, record.rightBreastDuration)}）`
 }
 
 /**
@@ -163,7 +163,8 @@ export function getRecordTitle(record: DisplayRecord): string {
     case 'DIAPER': {
       const health = record as HealthRecordDisplay
       const typeText = health.diaperType === 'PEE' ? '小便' : health.diaperType === 'POOP' ? '大便' : '大小便'
-      return `${typeText}${health.diaperStatus ? `(${health.diaperStatus})` : ''}`
+      const details = diaperStatusText(health)
+      return `${typeText}${details ? `(${details})` : ''}`
     }
     case 'SLEEP': {
       const health = record as HealthRecordDisplay
