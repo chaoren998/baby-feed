@@ -57,3 +57,6 @@ artifacts
 docs
 README.md
 LICENSE
+
+# Native Android wrapper is built separately
+android

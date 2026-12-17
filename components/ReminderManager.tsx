@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { formatDistanceToNow } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
-import SystemNotificationSetting from './SystemNotificationSetting'
+import DeviceNotificationSetting from './DeviceNotificationSetting'
 import {
   Bell,
   Plus,
@@ -599,13 +599,13 @@ export default function ReminderManager({ onBack }: Props) {
         </div>
       </div>
 
-      <SystemNotificationSetting />
+      <DeviceNotificationSetting />
 
       {/* Feature intro */}
       <div className="bg-brand-50 border border-brand-200 rounded-xl p-4">
         <p className="text-sm text-brand-700">
           <span className="font-medium">智能提醒</span>
-          {' '}— iOS 开启系统提示后，可接收到时通知。也可通过 Webhook 向外部发送通知（如微信、Telegram）。使用外部通知前请先在
+          {' '}— iOS 主屏幕应用和安卓安装包开启系统提示后，可接收到时通知。也可通过 Webhook 向外部发送通知（如微信、Telegram）。使用外部通知前请先在
           <button onClick={onBack} className="underline font-medium mx-0.5">设置 → Webhook 管理</button>
           中配置接收端并订阅「提醒」事件。
         </p>

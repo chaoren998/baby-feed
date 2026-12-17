@@ -69,3 +69,15 @@ Desktop.ini
 .codebuddy/
 .claude/settings.local.json
 CLAUDE.md
+
+# Android local configuration, signing material and generated artifacts
+/android/.gradle/
+/android/**/build/
+/android/local.properties
+/android/getui.local.properties
+/android/signing.local.properties
+/android/keystores/
+*.jks
+*.keystore
+*.apk
+*.aab

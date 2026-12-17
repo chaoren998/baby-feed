@@ -3,6 +3,7 @@ import * as webPush from 'web-push'
 import { prisma } from './prisma.ts'
 import { isMainAccount } from './account-access-policy.ts'
 import { parseIOSPushSubscription } from './system-notifications-policy.ts'
+import {getuiConfiguration,sendGetuiNotification} from './getui-push.ts'
 
 const DELIVERY_LIFETIME_MS = 10 * 60_000
 
@@ -21,7 +22,8 @@ export function systemPushConfiguration() {
 }
 
 export async function enqueueSystemPush(input: {eventId:string; babyId:string; ruleId?:string; title:string; body:string|null; now:Date}) {
-  if (!systemPushConfiguration() || Date.now() - input.now.getTime() > DELIVERY_LIFETIME_MS) return
+  const ios=systemPushConfiguration(),android=getuiConfiguration()
+  if ((!ios&&!android) || Date.now() - input.now.getTime() > DELIVERY_LIFETIME_MS) return
   const members = await prisma.babyMember.findMany({ where: { babyId: input.babyId }, select: { userId: true } })
   const baby = await prisma.baby.findUnique({where:{id:input.babyId},select:{createdBy:true}})
   if (!baby) return
@@ -30,6 +32,7 @@ export async function enqueueSystemPush(input: {eventId:string; babyId:string; r
     include: { user: {select:{accessEnabled:true,email:true,passwordVersion:true}} },
   })
   for (const subscription of subscribers) {
+    if(subscription.platform==='ANDROID'?!android:!ios)continue
     if ((!subscription.user.accessEnabled && !isMainAccount(subscription.user.email)) || subscription.passwordVersion !== subscription.user.passwordVersion) continue
     try {
       await prisma.systemPushDelivery.create({data:{
@@ -46,7 +49,8 @@ type PushSender = typeof webPush.sendNotification
 
 export async function processSystemPushDeliveries(options: {send?:PushSender; now?:Date} = {}) {
   const configuration=systemPushConfiguration()
-  if (!configuration) return {sent:0,failed:0,cancelled:0}
+  const androidConfiguration=getuiConfiguration()
+  if (!configuration&&!androidConfiguration) return {sent:0,failed:0,cancelled:0}
   const now=options.now || new Date(),result={sent:0,failed:0,cancelled:0}
   const expired=await prisma.systemPushDelivery.updateMany({
     where:{status:'PENDING',createdAt:{lte:new Date(now.getTime()-DELIVERY_LIFETIME_MS)}},
@@ -54,7 +58,7 @@ export async function processSystemPushDeliveries(options: {send?:PushSender; no
   })
   result.cancelled+=expired.count
   const rows=await prisma.systemPushDelivery.findMany({
-    where:{OR:[{status:'PENDING',nextAttemptAt:{lte:now}},{status:'PROCESSING',leaseUntil:{lte:now}}]},
+    where:{subscription:{platform:{in:[...(configuration?['IOS']:[]),...(androidConfiguration?['ANDROID']:[])]}},OR:[{status:'PENDING',nextAttemptAt:{lte:now}},{status:'PROCESSING',leaseUntil:{lte:now}}]},
     orderBy:{nextAttemptAt:'asc'},take:20,
   })
   for (const row of rows) {
@@ -78,12 +82,14 @@ export async function processSystemPushDeliveries(options: {send?:PushSender; no
       && (membership || baby.createdBy===row.userId) && now.getTime()-row.createdAt.getTime()<DELIVERY_LIFETIME_MS
       && (!row.ruleId || (rule?.enabled && rule.babyId===row.babyId))
     if(!valid){await finish({status:'CANCELLED',errorMessage:'接收权限或提醒已失效'});result.cancelled++;continue}
-    const parsed=parseIOSPushSubscription({endpoint:subscription.endpoint,keys:{p256dh:subscription.p256dh,auth:subscription.auth}})
-    if(!parsed){await finish({status:'CANCELLED',errorMessage:'设备订阅无效'});result.cancelled++;continue}
+    const isAndroid=subscription.platform==='ANDROID'
+    const parsed=isAndroid?null:parseIOSPushSubscription({endpoint:subscription.endpoint,keys:{p256dh:subscription.p256dh,auth:subscription.auth}})
+    if(isAndroid?!subscription.getuiClientId:!parsed){await finish({status:'CANCELLED',errorMessage:'设备订阅无效'});result.cancelled++;continue}
     try {
-      await (options.send || webPush.sendNotification)(parsed,JSON.stringify({
+      if(isAndroid){await sendGetuiNotification({clientId:subscription.getuiClientId!,title:row.title,body:row.body,eventId:row.eventId,subscriptionId:subscription.id,attempt:row.attempts,ttl:DELIVERY_LIFETIME_MS-(now.getTime()-row.createdAt.getTime())})}
+      else await (options.send || webPush.sendNotification)(parsed!,JSON.stringify({
         title:row.title,body:row.body || '',url:row.url,tag:'reminder-'+row.eventId,
-      }),{vapidDetails:configuration,TTL:Math.max(1,Math.floor((DELIVERY_LIFETIME_MS-(now.getTime()-row.createdAt.getTime()))/1000)),urgency:'normal',timeout:10_000,topic:createHash('sha256').update(row.eventId).digest('base64url').slice(0,32)})
+      }),{vapidDetails:configuration!,TTL:Math.max(1,Math.floor((DELIVERY_LIFETIME_MS-(now.getTime()-row.createdAt.getTime()))/1000)),urgency:'normal',timeout:10_000,topic:createHash('sha256').update(row.eventId).digest('base64url').slice(0,32)})
       await finish({status:'SENT',sentAt:new Date(),errorMessage:null});result.sent++
     } catch(error) {
       const statusCode=error && typeof error==='object' && 'statusCode' in error ? Number(error.statusCode) : 0

@@ -9,6 +9,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import Database from 'better-sqlite3'
 import {encode} from 'next-auth/jwt'
 import {verifySystemNotificationsBrowser} from './verify-system-notifications-browser.mjs'
+import {verifyAndroidPushBrowser} from './verify-android-push-browser.mjs'
 const dir=await mkdtemp(join(tmpdir(),'system-notification-flows-')),database=join(dir,'test.db'),net=createServer(),checks=[]
 await new Promise(r=>net.listen(0,'127.0.0.1',r));const port=net.address().port;await new Promise(r=>net.close(r))
 const origin='http://127.0.0.1:'+port,secret=randomBytes(32).toString('hex'),key=createECDH('prime256v1');key.generateKeys()
@@ -31,5 +32,5 @@ try{
  await call('其他账号不能取消本机订阅',{method:'DELETE',user:other,body:{endpoint:subscription.endpoint}});assert.equal(db.prepare('SELECT count(*) AS n FROM SystemPushSubscription').get().n,1)
  await call('本人可关闭通知订阅',{method:'DELETE',body:{endpoint:subscription.endpoint}});assert.equal(db.prepare('SELECT count(*) AS n FROM SystemPushSubscription').get().n,0)
  checks.push(...await verifySystemNotificationsBrowser({origin,cookie:owner.cookie,subscription,publicKey:env.WEB_PUSH_PUBLIC_KEY}))
- if(process.env.SYSTEM_NOTIFICATION_REPORT)await writeFile(process.env.SYSTEM_NOTIFICATION_REPORT,JSON.stringify({result:'通过',checks:checks.length,cases:checks},null,2));console.log('系统提示流程通过：'+checks.length+'项')
+ if(process.argv.includes('--android'))checks.push(...await verifyAndroidPushBrowser({origin,cookie:owner.cookie}));if(process.env.SYSTEM_NOTIFICATION_REPORT)await writeFile(process.env.SYSTEM_NOTIFICATION_REPORT,JSON.stringify({result:'通过',checks:checks.length,cases:checks},null,2));console.log('系统提示流程通过：'+checks.length+'项')
 }catch(error){console.error(error.message);console.error(log.slice(-1500));process.exitCode=1}finally{server?.kill('SIGTERM');await delay(200);db?.close();await rm(dir,{recursive:true,force:true})}
