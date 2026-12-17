@@ -38,11 +38,12 @@ export default function TimelineDayList({ babyId, date, records, validDates, cat
   const nextDay = nextTimelineDay(oldestLoaded, validDates)
   const days = useMemo(() => [{ date, records }, ...olderDays], [date, records, olderDays])
   const intervals = useMemo(() => timelineIntervals([...context, ...timelineContext(days.flatMap(day => day.records))]), [context, days])
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(0)
   const hasOngoingSleep = days.some(day => day.records.some(r => r.recordType === 'health' && r.type === 'SLEEP' && r.sleepStartTime && !r.sleepEndTime))
 
   useEffect(() => {
     mounted.current = true
+    setNow(Date.now())
     return () => { mounted.current = false; revision.current += 1 }
   }, [])
 
@@ -103,7 +104,7 @@ export default function TimelineDayList({ babyId, date, records, validDates, cat
   return <div data-timeline-days="" className="space-y-5">
     {days.map(day => {
       const rows = sortTimelineRecords(day.records.filter(r => category === 'all' || timelineCategory(r) === category), day.date)
-      const summary = timelineSummary(day.records, day.date)
+      const summary = timelineSummary(day.records, day.date, now)
       return <section key={day.date} data-timeline-day={day.date} aria-label={timelineDateLabel(day.date)}>
         <div className="mb-2 flex items-center justify-between px-1"><h3 className="text-base font-semibold text-foreground">{timelineDateLabel(day.date)}{['今天', '昨天', '前天'].includes(timelineDateLabel(day.date)) && <span className="ml-2 text-xs font-normal text-foreground-muted">{Number(day.date.slice(5, 7))}月{Number(day.date.slice(8, 10))}日</span>}</h3><span className="text-xs text-foreground-subtle">{day.records.length}条</span></div>
         <div className="overflow-hidden rounded-card border border-border-soft bg-surface">
