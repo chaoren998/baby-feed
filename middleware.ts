@@ -17,7 +17,9 @@ function hasBearerHeader(req: NextRequest): boolean {
 
 const authMiddleware = withAuth(
   function middleware(req) {
-    return NextResponse.next()
+    const headers = new Headers(req.headers)
+    headers.set('x-baby-feed-path', req.nextUrl.pathname)
+    return NextResponse.next({ request: { headers } })
   },
   {
     callbacks: {

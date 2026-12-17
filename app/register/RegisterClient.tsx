@@ -32,8 +32,8 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
       return
     }
 
-    if (password.length < 6) {
-      setError('密码长度至少6位')
+    if (password.length < 8) {
+      setError('密码长度至少8位')
       return
     }
 
@@ -108,6 +108,7 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
           <p className="text-stone-500 mt-1 text-sm mb-4">
             {inviteCode ? '通过邀请链接注册' : '创建您的账号'}
           </p>
+          <p className="text-sm text-foreground-muted">请先联系主账号授权您的邮箱，再注册。</p>
         </div>
 
         {/* 表单卡片 */}

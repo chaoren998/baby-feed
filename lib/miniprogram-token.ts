@@ -9,6 +9,7 @@
 
 import crypto from 'crypto'
 import { prisma } from './prisma'
+import { isMainAccount } from './account-access-policy'
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60
 export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60
@@ -123,6 +124,8 @@ export interface IssuedTokens {
 }
 
 export async function issueTokens(userId: string, passwordVersion: number): Promise<IssuedTokens> {
+  const user=await prisma.user.findUnique({where:{id:userId},select:{email:true,accessEnabled:true}})
+  if (!user || (!user.accessEnabled && !isMainAccount(user.email))) throw new Error('ACCOUNT_ACCESS_DENIED')
   const refreshToken = crypto.randomBytes(32).toString('hex')
   await prisma.refreshToken.create({
     data: {
@@ -148,6 +151,8 @@ export async function rotateRefreshToken(rawToken: string): Promise<{ userId: st
   })
   if (!stored || stored.revokedAt || stored.expiresAt < new Date()) return null
 
+  const user = await prisma.user.findUnique({where:{id:stored.userId},select:{id:true,passwordVersion:true,email:true,accessEnabled:true}})
+  if (!user || (!user.accessEnabled && !isMainAccount(user.email))) return null
   // Consume the token with a conditional write so two concurrent refreshes
   // cannot both succeed; only the first rotation wins.
   const consumed = await prisma.refreshToken.updateMany({
@@ -155,12 +160,6 @@ export async function rotateRefreshToken(rawToken: string): Promise<{ userId: st
     data: { revokedAt: new Date(), lastUsedAt: new Date() },
   })
   if (consumed.count !== 1) return null
-
-  const user = await prisma.user.findUnique({
-    where: { id: stored.userId },
-    select: { id: true, passwordVersion: true },
-  })
-  if (!user) return null
 
   return {
     userId: user.id,

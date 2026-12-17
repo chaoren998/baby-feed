@@ -10,6 +10,7 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { emitUserDeleted } from '@/lib/webhook-service'
 import { Prisma } from '@/app/generated/prisma/client'
+import { isMainAccount } from '@/lib/account-access-policy'
 
 export async function GET(request: NextRequest) {
   const check = await requireAdmin(request)
@@ -101,6 +102,7 @@ export async function DELETE(request: NextRequest) {
     if (!targetUser) {
       return NextResponse.json({ error: '用户不存在' }, { status: 404 })
     }
+    if (isMainAccount(targetUser.email)) return NextResponse.json({error:'主账号资料由主账号管理'}, {status:403})
 
     // Get counts before deletion
     const counts = {
@@ -187,6 +189,8 @@ export async function PUT(request: NextRequest) {
     if (userId === check.session.user.id) {
       return NextResponse.json({ error: '不能修改自己的账户' }, { status: 400 })
     }
+    const managedTarget = await prisma.user.findUnique({where:{id:userId},select:{email:true}})
+    if (managedTarget && isMainAccount(managedTarget.email)) return NextResponse.json({error:'主账号资料由主账号管理'}, {status:403})
 
     // Update user info (name, email)
     if (action === 'updateInfo') {
@@ -209,6 +213,7 @@ export async function PUT(request: NextRequest) {
       }
 
       const trimmedEmail = email.trim().toLowerCase()
+      if (isMainAccount(trimmedEmail)) return NextResponse.json({error:'该邮箱属于主账号'}, {status:403})
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
         return NextResponse.json({ error: '邮箱格式不正确' }, { status: 400 })
       }
@@ -218,9 +223,10 @@ export async function PUT(request: NextRequest) {
         return NextResponse.json({ error: '该邮箱已被其他用户使用' }, { status: 409 })
       }
 
-      await prisma.user.update({
-        where: { id: userId },
-        data: { name: name.trim(), email: trimmedEmail },
+      await prisma.$transaction(async tx => {
+        const access = await tx.emailAccess.findUnique({where:{email:trimmedEmail}})
+        if (!access?.enabled) throw new Error('EMAIL_ACCESS_REQUIRED')
+        await tx.user.update({where:{id:userId},data:{name:name.trim(),email:trimmedEmail}})
       })
 
       invalidateUserCache(userId)
@@ -299,6 +305,7 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json(user)
     }
   } catch (error) {
+    if (error instanceof Error && error.message==='EMAIL_ACCESS_REQUIRED') return NextResponse.json({error:'请先由主账号授权该邮箱'}, {status:403})
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       return NextResponse.json({ error: '该邮箱已被其他用户使用' }, { status: 409 })
     }

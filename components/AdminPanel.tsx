@@ -8,8 +8,6 @@ import {
   Shield,
   ShieldOff,
   Trash2,
-  ToggleLeft,
-  ToggleRight,
   ArrowLeft,
   UserCog,
   Database,
@@ -48,8 +46,6 @@ interface Props {
 export default function AdminPanel({ currentUserId, onBack }: Props) {
   const [users, setUsers] = useState<UserInfo[]>([])
   const [loading, setLoading] = useState(true)
-  const [allowRegistration, setAllowRegistration] = useState(true)
-  const [settingsLoading, setSettingsLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [inviteCodes, setInviteCodes] = useState<Array<{ code: string; createdBy: string; createdAt: string; usedBy: string | null; usedAt: string | null }>>([])
   const [inviteLoading, setInviteLoading] = useState(false)
@@ -95,20 +91,6 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
     }
   }, [])
 
-  const fetchSettings = useCallback(async () => {
-    try {
-      const response = await fetch('/api/admin/settings')
-      if (response.ok) {
-        const data = await response.json()
-        setAllowRegistration(data.allowRegistration)
-      }
-    } catch (error) {
-      console.error('获取站点设置失败:', error)
-    } finally {
-      setSettingsLoading(false)
-    }
-  }, [])
-
   const fetchInviteCodes = useCallback(async () => {
     try {
       const response = await fetch('/api/admin/invite')
@@ -123,28 +105,8 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
 
   useEffect(() => {
     fetchUsers()
-    fetchSettings()
     fetchInviteCodes()
-  }, [fetchUsers, fetchSettings, fetchInviteCodes])
-
-  const handleToggleRegistration = async () => {
-    const newValue = !allowRegistration
-    setAllowRegistration(newValue)
-    try {
-      const response = await fetch('/api/admin/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allowRegistration: newValue })
-      })
-      if (!response.ok) {
-        setAllowRegistration(!newValue) // 回滚
-        alert('操作失败')
-      }
-    } catch {
-      setAllowRegistration(!newValue) // 回滚
-      alert('操作失败')
-    }
-  }
+  }, [fetchUsers, fetchInviteCodes])
 
   const handleToggleRole = async (userId: string, currentRole: string) => {
     const newRole = currentRole === 'ADMIN' ? 'USER' : 'ADMIN'
@@ -347,7 +309,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
     }
   }
 
-  if (loading || settingsLoading) {
+  if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand-600"></div>
@@ -373,31 +335,14 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
         </div>
       </div>
 
-      {/* 注册开关 */}
-      <div className="bg-white rounded-2xl p-5 shadow-sm">
-        <h2 className="text-lg font-bold text-foreground mb-4 flex items-center space-x-2">
+      <div className="rounded-card border border-border-soft bg-surface p-5">
+        <h2 className="mb-3 flex items-center gap-2 text-lg font-bold text-foreground">
           <Database size={18} className="text-foreground-muted" />
-          <span>站点设置</span>
+          <span>注册权限</span>
         </h2>
-        
-        <div className="flex items-center justify-between py-3">
-          <div>
-            <p className="font-medium text-foreground">允许新用户注册</p>
-            <p className="text-sm text-foreground-muted mt-0.5">
-              {allowRegistration ? '当前允许新用户注册账号' : '当前已关闭注册，只有管理员可以邀请用户'}
-            </p>
-          </div>
-          <button
-            onClick={handleToggleRegistration}
-            className="flex-shrink-0 ml-4"
-          >
-            {allowRegistration ? (
-              <ToggleRight size={36} className="text-green-500" />
-            ) : (
-              <ToggleLeft size={36} className="text-foreground-subtle" />
-            )}
-          </button>
-        </div>
+        <p className="text-sm leading-6 text-foreground-muted">
+          新用户须先由主账号授权邮箱。主账号可在“设置 → 账号管理”中添加邮箱和管理使用权限。
+        </p>
       </div>
 
       {/* 邀请注册 */}
@@ -418,7 +363,7 @@ export default function AdminPanel({ currentUserId, onBack }: Props) {
         </div>
 
         <p className="text-sm text-foreground-muted mb-3">
-          生成一次性邀请链接，即使关闭了注册，被邀请人也可以通过该链接注册账号。链接用后即废。
+          生成一次性邀请链接。被邀请人须先由主账号授权邮箱，再使用邀请链接注册。链接用后即废。
         </p>
 
         {inviteCodes.length === 0 ? (

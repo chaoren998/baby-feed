@@ -10,6 +10,7 @@ import { getRateLimit } from '@/lib/rate-limit-config'
 import { renderFeedingRssPage } from '@/lib/feeding-rss-page'
 import { rssResponseFormat } from '@/lib/rss-format'
 import { groupToothEruptionsByRecord } from '@/lib/tooth-eruptions'
+import { isMainAccount } from '@/lib/account-access-policy'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -35,9 +36,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!isRssToken(token) || !validateId(id).valid) return new NextResponse('订阅不可用或密钥无效', { status: 401, headers })
     const subscription = await prisma.rssSubscription.findFirst({
       where: { id, tokenHash: hashRssToken(token), active: true },
-      include: { baby: { select: { id: true, name: true, createdBy: true } } },
+      include: { baby: { select: { id: true, name: true, createdBy: true } }, user: { select: {email:true,accessEnabled:true} } },
     })
-    if (!subscription) {
+    if (!subscription || (!subscription.user.accessEnabled && !isMainAccount(subscription.user.email))) {
       return new NextResponse('订阅不可用或密钥无效', { status: 401, headers })
     }
     const membership = await prisma.babyMember.findUnique({
