@@ -26,6 +26,7 @@ export default function SystemNotificationSetting(){
   const [permission,setPermission]=useState<NotificationPermission>('default'),[message,setMessage]=useState(''),[error,setError]=useState('')
   const [publicKey,setPublicKey]=useState<string|null>(null)
   const registration=useRef<ServiceWorkerRegistration|null>(null)
+  const changing=useRef(false)
   useEffect(()=>{
     let mounted=true
     async function load(){
@@ -49,7 +50,7 @@ export default function SystemNotificationSetting(){
       finally{if(mounted)setLoading(false)}
     }
     void load()
-    const refresh=()=>{if(document.visibilityState==='visible')void load()}
+    const refresh=()=>{if(document.visibilityState==='visible' && !changing.current)void load()}
     window.addEventListener('focus',refresh)
     document.addEventListener('visibilitychange',refresh)
     return()=>{mounted=false;window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)}
@@ -57,6 +58,7 @@ export default function SystemNotificationSetting(){
 
   async function toggle(){
     if(busy || loading || !registration.current)return
+    changing.current=true
     setBusy(true);setError('');setMessage('')
     try{
       if(enabled){
@@ -64,7 +66,8 @@ export default function SystemNotificationSetting(){
         if(subscription){
           const response=await fetch('/api/reminders/system-notifications',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:subscription.endpoint})})
           const data=await response.json();if(!response.ok)throw new Error(data.error || '关闭失败')
-          await subscription.unsubscribe()
+          setEnabled(false)
+          await subscription.unsubscribe().catch(()=>false)
         }
         setEnabled(false);setMessage('系统提示已关闭，提醒规则保留')
       }else{
@@ -80,7 +83,7 @@ export default function SystemNotificationSetting(){
         setEnabled(true);setMessage('系统提示已开启，提醒到时将发送系统通知')
       }
     }catch(error){setError(error instanceof Error?error.message:'操作失败，请重试')}
-    finally{setBusy(false)}
+    finally{changing.current=false;setBusy(false)}
   }
 
   if(readiness==='hidden')return null
