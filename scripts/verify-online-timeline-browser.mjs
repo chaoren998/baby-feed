@@ -24,7 +24,7 @@ export async function verifyOnlineTimelineInBrowser({origin,cookie,babyId,today,
     const pending=new Map(),errors=[]
     socket.addEventListener('message',event=>{
       const result=JSON.parse(event.data)
-      if(result.method==='Runtime.exceptionThrown')errors.push(result.params.exceptionDetails.text)
+      if(result.method==='Runtime.exceptionThrown')errors.push(result.params.exceptionDetails.exception?.description || JSON.stringify(result.params.exceptionDetails))
       if(!result.id)return
       const item=pending.get(result.id);if(!item)return
       pending.delete(result.id)
@@ -44,6 +44,7 @@ export async function verifyOnlineTimelineInBrowser({origin,cookie,babyId,today,
     await send('Network.setCookie',{name:'next-auth.session-token',value:cookie,url:origin,httpOnly:true,sameSite:'Lax'})
     await send('Page.navigate',{url:origin+`/timeline?babyId=${babyId}&date=${today}`})
     await waitFor(`document.querySelectorAll('[data-timeline-record]').length>=10`,'时间轴记录未加载')
+    await waitFor(`document.readyState==='complete' && document.fonts.status==='loaded' && Array.from(document.querySelectorAll('link[rel="stylesheet"]')).every(link=>!!link.sheet)`,'时间轴样式尚未加载完成')
     await waitFor(`!!document.querySelector('[data-record-interval]')`,'距离上次未加载')
     assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'),false)
     const sleep=await evaluate(`(()=>{const r=Array.from(document.querySelectorAll('[data-record-kind="SLEEP"]')).find(el=>!el.querySelector('[data-record-status]'));return {heading:r.querySelector('[data-record-heading]').textContent,detail:r.querySelector('[data-record-detail-line]').textContent,last:r.querySelector('span.min-w-0.flex-1').lastElementChild.textContent}})()`)
@@ -52,6 +53,7 @@ export async function verifyOnlineTimelineInBrowser({origin,cookie,babyId,today,
     const status=await evaluate(`(()=>{const el=document.querySelector('[data-record-status]');return {parent:el.parentElement.textContent,previous:el.previousElementSibling.textContent}})()`)
     assert.equal(status.previous,'睡眠');assert.equal(status.parent,'睡眠未结束')
     checks.push('线上浏览器：未结束状态紧跟睡眠名称')
+    await waitFor(`Array.from(document.querySelectorAll('[data-record-note]')).some(el=>el.scrollWidth>el.clientWidth)`,'完整备注未触发单行省略')
     const note=await evaluate(`(()=>{const el=Array.from(document.querySelectorAll('[data-record-note]')).find(el=>el.scrollWidth>el.clientWidth);return {id:el.closest('[data-timeline-record]').getAttribute('data-timeline-record'),text:el.textContent,height:el.getBoundingClientRect().height,line:parseFloat(getComputedStyle(el).lineHeight),ellipsis:getComputedStyle(el).textOverflow}})()`)
     assert.equal(note.height,note.line);assert.equal(note.ellipsis,'ellipsis')
     await click(`document.querySelector('[data-timeline-record="${note.id}"]')`)

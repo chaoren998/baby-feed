@@ -12,6 +12,7 @@ test('sleep duration is in the heading and dates in the second line', () => {
   assert.equal(lines.value, '8时30分')
   assert.deepEqual(lines.details, ['12月16日 23:30 — 08:00'])
   assert.equal(timelineRecordLines(health('o', 'SLEEP', r.recordedAt, { sleepStartTime: r.recordedAt }), '2026-12-17', Date.parse(r.recordedAt) + 25 * 60000).value, '已睡25分')
+  assert.equal(timelineRecordLines(health('o', 'SLEEP', r.recordedAt, { sleepStartTime: r.recordedAt }), '2026-12-17', 0).value, '计时中')
 })
 
 test('nursing, diaper and vaccines split values from detailed text without losing fields', () => {

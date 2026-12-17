@@ -1,7 +1,7 @@
 // 对指定线上地址进行页面、接口和真实浏览器验收。仅操作本次创建的测试账号和宝宝。
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { verifyCareTimersInBrowser } from './verify-care-timers-browser.mjs'
 import { verifyOnlineTimelineInBrowser } from './verify-online-timeline-browser.mjs'
 
@@ -10,9 +10,11 @@ assert.ok(origin && /^https?:\/\//.test(origin), '必须指定 ONLINE_CARE_ORIGI
 const manifestPath = process.env.ONLINE_CARE_MANIFEST
 const reportPath = process.env.ONLINE_CARE_REPORT
 assert.ok(manifestPath && reportPath, '必须指定测试账号清单和测试报告路径')
-const runId = 'care-' + randomBytes(6).toString('hex')
-const password = 'Care-' + randomBytes(16).toString('hex') + '-2026'
-const accounts = []
+const resumed = process.env.ONLINE_CARE_RESUME === 'true' ? JSON.parse(await readFile(manifestPath,'utf8')) : null
+if (resumed) assert.equal(resumed.origin,origin,'恢复测试必须使用相同线上地址')
+const runId = resumed?.runId || 'care-' + randomBytes(6).toString('hex')
+const password = resumed?.accounts[0]?.password || 'Care-' + randomBytes(16).toString('hex') + '-2026'
+const accounts = resumed?.accounts || []
 const cases = []
 const now = Date.now()
 const iso = minutes => new Date(now + minutes * 60000).toISOString()
@@ -54,7 +56,12 @@ async function registerAndLogin(role) {
 
 try {
   await call('未登录公开注册设置', '/api/site/registration-status', {user:null})
-  for (const role of ['OWNER','EDITOR','VIEWER']) await registerAndLogin(role)
+  if (resumed) {
+    assert.deepEqual(accounts.map(row=>row.role),['OWNER','EDITOR','VIEWER'])
+    for (const account of accounts) assert.equal((await call(`恢复测试会话 ${account.role}`,'/api/auth/session',{user:account})).user.id,account.id)
+  } else {
+    for (const role of ['OWNER','EDITOR','VIEWER']) await registerAndLogin(role)
+  }
   const owner=accounts[0],editor=accounts[1],viewer=accounts[2]
   const baby = await call('建立线上验收宝宝','/api/babies',{method:'POST',body:{name:'线上流程测试宝宝',birthDate:iso(-200*1440),gender:'FEMALE'},expected:201})
   babyId=baby.id

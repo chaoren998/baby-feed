@@ -65,7 +65,7 @@ export function timelineRecordLines(record: DisplayRecord, day: string, now = Da
       const valid = start && Number.isFinite(Date.parse(start))
       if (!valid) return { name: '睡眠', value: '时间未填写', details: [] }
       const seconds = Math.max(0, Math.floor(((end ? Date.parse(end) : now) - Date.parse(start)) / 1000))
-      return { name: '睡眠', value: end ? secondsLabel(seconds) : seconds <= 86400 ? `已睡${secondsLabel(seconds)}` : '未结束', details: [timelineRange(start, end, day)], ongoing: !end }
+      return { name: '睡眠', value: end ? secondsLabel(seconds) : now === 0 ? '计时中' : seconds <= 86400 ? `已睡${secondsLabel(seconds)}` : '未结束', details: [timelineRange(start, end, day)], ongoing: !end }
     }
     case 'DIAPER': {
       const stool = diaperDetails(health)
@@ -104,7 +104,7 @@ export function timelineIntervals(context: TimelineContext[]): Map<string, strin
   return map
 }
 
-export function timelineSummary(records: DisplayRecord[], day: string) {
+export function timelineSummary(records: DisplayRecord[], day: string, now = Date.now()) {
   const items: { label: string; tone: string }[] = []
   const rows = (type: string) => records.filter(r => r.type === type)
   const breast = rows('BREAST_MILK') as FeedingRecordDisplay[]
@@ -117,7 +117,7 @@ export function timelineSummary(records: DisplayRecord[], day: string) {
     if (feedings.length) items.push({ label: `${name} ${feedings.length}次 ${feedings.reduce((sum, r) => sum + (r[field] || 0), 0)}ml`, tone: type === 'FORMULA' ? 'brand' : 'pink' })
   }
   const sleeps = rows('SLEEP') as HealthRecordDisplay[]
-  const cycle = buildSleepCycleDays(sleeps.filter(r => r.sleepStartTime).map(r => ({ id: r.id, startTime: r.sleepStartTime!, endTime: r.sleepEndTime || null }))).find(d => d.date === day)
+  const cycle = buildSleepCycleDays(sleeps.filter(r => r.sleepStartTime).map(r => ({ id: r.id, startTime: r.sleepStartTime!, endTime: r.sleepEndTime || null })), { nowMs: now }).find(d => d.date === day)
   if (sleeps.length) {
     const open = sleeps.filter(r => r.sleepStartTime && !r.sleepEndTime).length
     const label = cycle?.sleepCount ? `睡眠 ${cycle.sleepCount}次 ${formatDurationChinese(cycle.totalMinutes, true)}` : '睡眠'
