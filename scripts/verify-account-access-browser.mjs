@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-export async function verifyAccountAccessBrowser({origin,ownerToken,existingEmail,password,browserEmail='browser@example.invalid',screenshotPath}) {
+export async function verifyAccountAccessBrowser({origin,ownerToken,existingEmail,password,browserEmail='browser@example.invalid',screenshotPath,ordinaryToken}) {
   const profile=await mkdtemp(join(tmpdir(),'baby-access-browser-'))
   const chrome=spawn(process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile],{stdio:['ignore','ignore','pipe']})
   let socket,evaluate
@@ -22,6 +22,7 @@ export async function verifyAccountAccessBrowser({origin,ownerToken,existingEmai
     const button=text=>`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===${JSON.stringify(text)})`
     const click=async expression=>{await wait(`!!(${expression})&&!(${expression}).disabled`,'按钮不可用 '+expression);await evaluate(`(${expression}).click()`)}
     const input=(selector,value)=>evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}))})()`)
+    const settled=async()=>{await wait(`document.readyState==='complete' && document.fonts.status==='loaded' && Array.from(document.querySelectorAll('link[rel="stylesheet"]')).every(link=>!!link.sheet)`,'页面资源尚未加载完成');await delay(300)}
     await send('Page.enable');await send('Runtime.enable');await send('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:1,mobile:true})
     await send('Network.setCookie',{name:origin.startsWith('https://')?'__Secure-next-auth.session-token':'next-auth.session-token',value:ownerToken,url:origin,httpOnly:true,secure:origin.startsWith('https://'),sameSite:'Lax'})
     await send('Page.navigate',{url:origin+'/settings'})
@@ -44,14 +45,23 @@ export async function verifyAccountAccessBrowser({origin,ownerToken,existingEmai
     const main=`document.querySelector('[data-access-email="chaoren998@163.com"]')`
     assert.equal(await evaluate(`(${main}).querySelectorAll('button').length`),0)
     checks.push('手机浏览器：主账号没有关闭权限按钮')
+    await wait(`!document.querySelector('button[type="submit"]').disabled`,'账号管理操作尚未结束');await settled()
     if(screenshotPath){const capture=await send('Page.captureScreenshot',{format:'png'});await writeFile(screenshotPath,Buffer.from(capture.data,'base64'))}
-    await send('Network.clearBrowserCookies');await send('Page.navigate',{url:origin+'/login'})
-    await wait(`location.pathname==='/login' && document.readyState==='complete' && !!document.querySelector('#email') && Array.from(document.querySelectorAll('link[rel="stylesheet"]')).every(link=>!!link.sheet)`,'登录页未打开');await delay(300);await input('#email',existingEmail);await input('#password',password);await click(`document.querySelector('button[type="submit"]')`)
-    await wait(`location.pathname==='/'`,'普通账号登录失败')
+    await send('Network.clearBrowserCookies')
+    if(ordinaryToken){
+      await send('Network.setCookie',{name:origin.startsWith('https://')?'__Secure-next-auth.session-token':'next-auth.session-token',value:ordinaryToken,url:origin,httpOnly:true,secure:origin.startsWith('https://'),sameSite:'Lax'})
+    }else{
+      await send('Page.navigate',{url:origin+'/login'})
+      await wait(`location.pathname==='/login' && document.readyState==='complete' && !!document.querySelector('#email') && Array.from(document.querySelectorAll('link[rel="stylesheet"]')).every(link=>!!link.sheet)`,'登录页未打开');await delay(300);await input('#email',existingEmail);await input('#password',password);await click(`document.querySelector('button[type="submit"]')`)
+      await wait(`location.pathname==='/'`,'普通账号登录失败')
+      await settled()
+    }
     await send('Page.navigate',{url:origin+'/settings'});await wait(`document.readyState==='complete' && document.body.innerText.includes('账户信息')`,'普通设置页未打开')
+    await settled()
     assert.equal(await evaluate(`document.body.innerText.includes('账号管理')`),false)
     checks.push('手机浏览器：普通账号设置不显示账号管理')
     await send('Page.navigate',{url:origin+'/settings/accounts'});await wait(`location.pathname==='/settings'`,'普通账号可访问账号管理')
+    await settled()
     checks.push('手机浏览器：普通账号直达管理地址也被拒绝')
     assert.deepEqual(errors,[])
     return checks

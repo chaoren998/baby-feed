@@ -212,7 +212,7 @@ try {
   })
   const shared = await (await call('/api/rss-subscriptions', { method: 'POST', body: { ...config, babyId: babies[1].id }, expected: 201 })).json()
   assert.equal(shared.babyId, babies[1].id)
-  await call(`/api/rss-subscriptions/${shared.id}`, { user: users[1], expected: 404 })
+  await call(`/api/rss-subscriptions/${shared.id}`, { user: users[1], method: 'PUT', body: config, expected: 404 })
   await call(`/api/rss-subscriptions/${shared.id}`, { method: 'DELETE' })
   const cascade = await create()
   await call(`/api/babies/${babies[0].id}`, { method: 'DELETE' })
