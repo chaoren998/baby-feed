@@ -145,17 +145,17 @@ function createSleepImage(model, family) {
         label(beijingClock(interval.start) + " — " + (ongoing ? "进行中" : beijingClock(interval.end)), 16, 208 + index * 28, 170, 11, colors.muted);
         label(sleepDuration((interval.end - interval.start) / 60000), 202, 208 + index * 28, 122, 11, colors.ink, false, true);
       });
-      label("空白仅代表未记录 · 点击查看时间轴", 16, 330, 300, 9, colors.muted);
+      label("空白仅代表未记录 · 点击进入首页", 16, 330, 300, 9, colors.muted);
     }
   }
   return ctx.getImage();
 }
 
-function makeSleepWidget(model, family, baseUrl, babyId) {
+function makeSleepWidget(model, family, baseUrl) {
   const widget = new ListWidget(); widget.setPadding(0, 0, 0, 0);
   widget.backgroundImage = createSleepImage(model, family);
   widget.refreshAfterDate = new Date(Date.now() + SLEEP_WIDGET.refreshMinutes * 60000);
-  widget.url = baseUrl + "/timeline?date=" + encodeURIComponent(model.date) + (babyId ? "&babyId=" + encodeURIComponent(babyId) : "");
+  widget.url = validBaseUrl(baseUrl) + "/";
   return widget;
 }
 
@@ -241,21 +241,22 @@ async function readSleepSnapshot(connection, now) {
   }
 }
 
-function sleepErrorWidget(message) {
+function sleepErrorWidget(message, baseUrl = SLEEP_WIDGET.baseUrl) {
   const widget = new ListWidget(); widget.backgroundColor = Color.dynamic(new Color("FDF6EE"), new Color("241D18")); widget.setPadding(14, 14, 14, 14);
   const title = widget.addText("途途成长日记 · 睡眠"); title.font = Font.boldSystemFont(12);
   widget.addSpacer(8); const text = widget.addText(message); text.font = Font.systemFont(12);
   widget.addSpacer(6); const hint = widget.addText("在 Scriptable 中运行脚本进行配置"); hint.font = Font.systemFont(10);
-  widget.url = "scriptable:///run?scriptName=" + encodeURIComponent(Script.name());
+  widget.url = validBaseUrl(baseUrl) + "/";
   widget.refreshAfterDate = new Date(Date.now() + 15 * 60000);
   return widget;
 }
 
 async function runSleepWidget() {
   let widget;
+  let connection = readSleepConnection();
   try {
     const mode = String(args.widgetParameter || "").trim().toLowerCase();
-    let connection = readSleepConnection(), demo = mode === "demo" || (!connection && mode !== "live");
+    let demo = mode === "demo" || (!connection && mode !== "live");
     if (!config.runsInWidget) {
       const menu = new Alert(); menu.title = "途途睡眠时间轴"; menu.message = "中号小组件 · 每日目标 14 小时";
       menu.addAction("预览示例"); menu.addAction("连接真实记录");
@@ -269,11 +270,11 @@ async function runSleepWidget() {
     const now = Date.now();
     const snapshot = demo ? demoSleepSnapshot(beijingDay(now)) : await readSleepSnapshot(connection, now);
     const family = ["small", "medium", "large"].includes(config.widgetFamily) ? config.widgetFamily : "medium";
-    widget = makeSleepWidget(createSleepModel(snapshot), family, connection ? connection.baseUrl : SLEEP_WIDGET.baseUrl, demo ? "" : connection.babyId);
+    widget = makeSleepWidget(createSleepModel(snapshot), family, connection ? connection.baseUrl : SLEEP_WIDGET.baseUrl);
     Script.setWidget(widget);
     if (!config.runsInWidget) { if (family === "small") await widget.presentSmall(); else if (family === "large") await widget.presentLarge(); else await widget.presentMedium(); }
   } catch (error) {
-    widget = sleepErrorWidget(error && error.message ? error.message : "暂时无法读取记录"); Script.setWidget(widget);
+    widget = sleepErrorWidget(error && error.message ? error.message : "暂时无法读取记录", connection ? connection.baseUrl : SLEEP_WIDGET.baseUrl); Script.setWidget(widget);
     if (!config.runsInWidget) await widget.presentMedium();
   }
   Script.complete();

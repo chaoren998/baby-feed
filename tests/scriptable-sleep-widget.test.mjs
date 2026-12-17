@@ -48,10 +48,24 @@ test('empty, invalid and complete-goal states are bounded',()=>{
 test('demo renders using supported Scriptable drawing methods in small, medium and large widgets',async()=>{
  for(const family of['small','medium','large']){
   const{context,images,widgets}=widgetRuntime({config:{runsInWidget:true,widgetFamily:family}})
-  await context.runSleepWidget();assert.equal(images.length,1);assert.equal(widgets.length,1);assert.equal(widgets[0].padding.join(','),'0,0,0,0');assert.ok(widgets[0].url.includes('/timeline?date='))
+  await context.runSleepWidget();assert.equal(images.length,1);assert.equal(widgets.length,1);assert.equal(widgets[0].padding.join(','),'0,0,0,0');assert.equal(widgets[0].url,'https://154.8.237.238/')
   assert.ok(images[0].ops.some(op=>op.kind==='text'&&op.text==='11时20分'));assert.ok(images[0].ops.some(op=>op.kind==='text'&&op.text==='还差 2时40分'))
   for(const op of images[0].ops.filter(op=>op.kind==='rect')){assert.ok(op.x>=-0.01&&op.y>=0);assert.ok(op.x+op.width<=images[0].size.width+0.01);assert.ok(op.y+op.height<=images[0].size.height+0.01)}
  }
+})
+
+test('sleep widgets open the configured application home in normal and error states',()=>{
+ const{context}=widgetRuntime(),model=context.createSleepModel(context.demoSleepSnapshot(date))
+ for(const family of['small','medium','large'])assert.equal(context.makeSleepWidget(model,family,'https://app.example///').url,'https://app.example/')
+ assert.equal(context.sleepErrorWidget('读取失败','https://app.example/').url,'https://app.example/')
+ assert.equal(context.sleepErrorWidget('尚未配置').url,'https://154.8.237.238/')
+})
+
+test('live widget navigation uses its configured home even when credentials fail',async()=>{
+ class Request{async loadJSON(){this.response={statusCode:401};return{error:'未授权'}}}
+ const{context,widgets,state}=widgetRuntime({Request,args:{widgetParameter:'live'}})
+ state.set('tutu.sleep-widget.connection.v1',JSON.stringify({baseUrl:'https://app.example',apiKey:'bfk_'+'x'.repeat(32),babyId:'baby',babyName:'途途'}))
+ await context.runSleepWidget();assert.equal(widgets.length,1);assert.equal(widgets[0].url,'https://app.example/')
 })
 
 test('live data is fetched through separate completed and ongoing endpoints with credentials in headers',async()=>{
