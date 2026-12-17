@@ -1,5 +1,7 @@
 'use client'
 
+import { APP_NAME } from '@/lib/app-brand'
+
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -70,7 +72,7 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
           {/* Logo */}
           <div className="text-center">
             <Image className="mx-auto mb-3 h-16 w-16" src="/icon.svg" alt="" width={64} height={64} priority />
-            <h1 className="text-2xl font-extrabold text-foreground tracking-tight">Baby Feed</h1>
+            <h1 className="text-2xl font-extrabold text-foreground tracking-tight">{APP_NAME}</h1>
             <p className="text-foreground-muted mt-1 text-sm mb-4">宝宝喂养记录</p>
           </div>
 
@@ -104,7 +106,7 @@ export default function RegisterClient({ allowRegistration }: RegisterClientProp
         {/* Logo */}
         <div className="text-center">
           <Image className="mx-auto mb-3 h-14 w-14" src="/icon.svg" alt="" width={56} height={56} priority />
-          <h1 className="text-2xl font-extrabold text-stone-800 tracking-tight">Baby Feed</h1>
+          <h1 className="text-2xl font-extrabold text-stone-800 tracking-tight">{APP_NAME}</h1>
           <p className="text-stone-500 mt-1 text-sm mb-4">
             {inviteCode ? '通过邀请链接注册' : '创建您的账号'}
           </p>

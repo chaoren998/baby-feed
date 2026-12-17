@@ -1,5 +1,7 @@
 'use client'
 
+import { APP_NAME } from '@/lib/app-brand'
+
 import { useEffect, useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
@@ -89,7 +91,7 @@ export default function LoginClient({ allowRegistration, callbackUrl }: LoginCli
         {/* Logo */}
         <div className="text-center">
           <Image className="mx-auto mb-3 h-16 w-16" src="/icon.svg" alt="" width={64} height={64} priority />
-          <h1 className="text-2xl font-extrabold text-stone-800 tracking-tight">Baby Feed</h1>
+          <h1 className="text-2xl font-extrabold text-stone-800 tracking-tight">{APP_NAME}</h1>
           <p className="text-stone-500 mt-1 text-sm mb-4">宝宝喂养与成长日记</p>
         </div>
 

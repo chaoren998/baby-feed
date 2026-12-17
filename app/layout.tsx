@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { APP_NAME } from '@/lib/app-brand'
 import { headers } from 'next/headers'
 import { NextRequest } from 'next/server'
 import Image from 'next/image'
@@ -30,7 +31,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Baby Feed - 婴儿科学喂养与成长记录",
+  title: APP_NAME,
+  applicationName: APP_NAME,
   description: "记录婴儿喂养、睡眠与成长数据，帮助家庭更科学地了解宝宝的日常状态",
   manifest: "/manifest.json",
   icons: {
@@ -43,7 +45,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Baby Feed",
+    title: APP_NAME,
   },
   formatDetection: {
     telephone: false,
@@ -82,7 +84,7 @@ export default async function RootLayout({
         <div id="splash" className="splash-screen" suppressHydrationWarning>
           <div className="splash-brand">
             <Image className="splash-mark" src="/icon.svg" alt="" width={76} height={76} priority />
-            <p className="splash-name">Baby Feed</p>
+            <p className="splash-name">{APP_NAME}</p>
           </div>
           <span className="splash-progress" aria-hidden="true" />
         </div>

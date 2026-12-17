@@ -1,6 +1,6 @@
 {
-  "name": "Baby Feed - 婴儿科学喂养与成长记录",
-  "short_name": "Baby Feed",
+  "name": "途途成长日记",
+  "short_name": "途途成长日记",
   "description": "记录婴儿喂养、睡眠与成长数据，帮助家庭更科学地了解宝宝的日常状态",
   "start_url": "/",
   "display": "standalone",

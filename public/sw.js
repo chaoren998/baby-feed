@@ -1,12 +1,12 @@
 /// <reference lib="webworker" />
 
-const CACHE_NAME = 'baby-feed-v11'
+const CACHE_NAME = 'baby-feed-v12'
 const OFFLINE_URL = '/offline'
 
 self.addEventListener('push', (event) => {
   let message = {}
   try { message = event.data ? event.data.json() : {} } catch {}
-  const title = typeof message.title === 'string' ? message.title.slice(0, 200) : 'Baby Feed 提醒'
+  const title = typeof message.title === 'string' ? message.title.slice(0, 200) : '提醒'
   event.waitUntil(self.registration.showNotification(title, {
     body: typeof message.body === 'string' ? message.body.slice(0, 500) : '',
     icon: '/icons/icon-192x192.png?v=9',

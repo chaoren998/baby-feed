@@ -1,5 +1,7 @@
 'use client'
 
+import { APP_NAME } from '@/lib/app-brand'
+
 import { useEffect, useCallback, useState } from 'react'
 import { useSession, signOut } from 'next-auth/react'
 import Link from 'next/link'
@@ -88,7 +90,7 @@ export default function Navbar() {
             <div className="flex items-center">
               <Link href="/" className="flex items-center space-x-2">
                 <Image src="/icon.svg" alt="" width={28} height={28} priority />
-                <span className="font-bold text-xl tracking-tight text-stone-800">Baby Feed</span>
+                <span className="font-bold text-xl tracking-tight text-stone-800">{APP_NAME}</span>
               </Link>
             </div>
 
