@@ -1,5 +1,7 @@
 'use client'
 
+import { APP_NAME } from '@/lib/app-brand'
+
 import { useEffect, useRef, useState } from 'react'
 import { systemNotificationReadiness } from '@/lib/system-notifications-policy'
 
@@ -73,7 +75,7 @@ export default function SystemNotificationSetting(){
       }else{
         // Request permission directly from the user's switch tap, before awaiting other work.
         const nextPermission=await Notification.requestPermission();setPermission(nextPermission)
-        if(nextPermission!=='granted'){setEnabled(false);setError(nextPermission==='denied'?'系统通知权限已关闭，请在 iPhone 设置中允许 Baby Feed 通知':'尚未允许通知，系统提示未开启');return}
+        if(nextPermission!=='granted'){setEnabled(false);setError(nextPermission==='denied'?`系统通知权限已关闭，请在 iPhone 设置中允许${APP_NAME}通知`:'尚未允许通知，系统提示未开启');return}
         if(!publicKey)throw new Error('系统提示服务暂未配置')
         let subscription=await registration.current.pushManager.getSubscription()
         if(!subscription)subscription=await registration.current.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:applicationServerKey(publicKey)})
@@ -87,7 +89,7 @@ export default function SystemNotificationSetting(){
   }
 
   if(readiness==='hidden')return null
-  const hint=readiness==='https'?'请通过 HTTPS 地址打开应用，再开启系统提示':readiness==='install'?'请先在 Safari 分享菜单中选择“添加到主屏幕”，再从主屏幕打开':readiness==='unsupported'?'请升级到支持系统通知的 iOS 版本，并从主屏幕打开应用':permission==='denied'?'请在 iPhone 设置中允许 Baby Feed 通知':'开启后，提醒到时通过本机系统通知推送'
+  const hint=readiness==='https'?'请通过 HTTPS 地址打开应用，再开启系统提示':readiness==='install'?'请先在 Safari 分享菜单中选择“添加到主屏幕”，再从主屏幕打开':readiness==='unsupported'?'请升级到支持系统通知的 iOS 版本，并从主屏幕打开应用':permission==='denied'?`请在 iPhone 设置中允许${APP_NAME}通知`:'开启后，提醒到时通过本机系统通知推送'
   return <section data-system-notifications="" className="rounded-2xl border border-border-soft bg-surface p-4 sm:p-5">
     <div className="flex items-center justify-between gap-4"><div className="min-w-0 flex-1"><h2 className="text-sm font-medium text-foreground">系统提示</h2><p id="system-notification-hint" className="mt-1 text-xs leading-5 text-foreground-muted">{hint}</p></div>
       <button type="button" role="switch" aria-label="系统提示" aria-checked={enabled} aria-describedby="system-notification-hint" disabled={readiness!=='ready' || loading || busy || !publicKey || permission==='denied'} onClick={()=>void toggle()} className="mobile-touch-target flex shrink-0 items-center justify-center bg-transparent disabled:opacity-50"><span className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors ${enabled?'border-brand-500 bg-brand-500':'border-border-strong bg-surface-sunken'}`}><span className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${enabled?'translate-x-6':'translate-x-1'}`}/></span></button>

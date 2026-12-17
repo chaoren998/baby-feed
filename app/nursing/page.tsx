@@ -1,8 +1,9 @@
+import { APP_NAME } from '@/lib/app-brand'
 import { getPreloadedBabies } from '@/lib/server-babies';
 import { validateDateOnlyString } from '@/lib/validation';
 import { getBeijingToday } from '@/lib/time';
 import NursingPage from '@/components/record-composer/NursingPage';
-export const metadata = { title: '亲喂 · Baby Feed' };
+export const metadata = { title: `亲喂 · ${APP_NAME}` };
 export default async function Nursing({ searchParams }: {
     searchParams: Promise<{
         date?: string;
