@@ -266,9 +266,9 @@ export default function TimelineEditRecordModal({ record, onSave, onCancel, savi
       case 'BREAST_MILK':
         return '亲喂'
       case 'BREAST_MILK_BOTTLE':
-        return '母乳瓶喂'
+        return '瓶喂'
       case 'FORMULA':
-        return '奶粉喂养'
+        return '奶粉'
       case 'SOLID_FOOD':
         return '辅食'
       case 'AD_VITAMIN':

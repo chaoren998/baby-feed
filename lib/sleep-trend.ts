@@ -32,8 +32,6 @@ const WINDOW_MAX_OFFSET = 18 * 60
 const WINDOW_TICK_STEP = 3 * 60
 /** 一条睡眠最长 24 小时：无论是未结束还是漏点结束，超过都不可能是真实睡眠。 */
 const MAX_SLEEP_MINUTES = 24 * 60
-/** 补录已完成睡眠时，向前匹配同一觉未结束记录的起睡容差（60 分钟）。 */
-const OPEN_SLEEP_RECONCILE_TOLERANCE_MS = 60 * 60 * 1000
 /** 重复点击「开始睡眠」时的幂等去重窗口（30 分钟）。 */
 const OPEN_SLEEP_DUPLICATE_WINDOW_MS = 30 * 60 * 1000
 
@@ -354,14 +352,13 @@ export interface ActiveOngoingSleep {
 }
 
 /**
- * 从一组睡眠记录中找出当前真正仍在进行中的睡眠（最近 24 小时内且未被已完成睡眠覆盖）。
+ * 从一组睡眠记录中找出最近 24 小时内最新的未结束睡眠。
  * 供首页状态条、全局计时器同步与防重复创建共用。
  */
 export function findActiveOngoingSleep(
   records: readonly SleepRecordLike[],
   nowMs = Date.now(),
 ): ActiveOngoingSleep | null {
-  const completedBounds = collectCompletedSleepBounds(records)
   let latest: { id: string; startMs: number } | null = null
 
   records.forEach((record) => {
@@ -369,7 +366,6 @@ export function findActiveOngoingSleep(
     const startMs = toMs(record.startTime)
     if (!Number.isFinite(startMs) || startMs >= nowMs) return
     if (Math.round((nowMs - startMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
-    if (isOngoingSupersededByCompleted(startMs, completedBounds, nowMs)) return
     if (!latest || startMs > latest.startMs) {
       latest = { id: record.id, startMs }
     }
@@ -425,22 +421,17 @@ export function calculateMergedDaySleep(
 }
 
 /**
- * 写入睡眠前匹配可闭合/复用的未结束睡眠记录：
- * - 提交已完成睡眠（带 endTime）：匹配入睡时间落在 `[incomingStart - 60min, incomingEnd]` 内的未结束记录，直接闭合更新。
- * - 提交新的进行中睡眠（无 endTime）：匹配入睡时间在 ±30min 内的未结束记录，防止连点重复创建。
+ * 新入睡时匹配开始时间相差 30 分钟以内的未结束睡眠，防止连点重复创建。
+ * 已完成睡眠独立保存。
  */
 export function findReconcilableOpenSleep(
   openRecords: readonly { id: string; startTime: string | Date }[],
   incomingStart: string | Date,
   incomingEnd: string | Date | null,
 ): string | null {
+  if (incomingEnd != null) return null
   const incomingStartMs = toMs(incomingStart)
   if (!Number.isFinite(incomingStartMs)) return null
-
-  const incomingEndMs = incomingEnd == null ? null : toMs(incomingEnd)
-  if (incomingEnd != null && (!Number.isFinite(incomingEndMs) || (incomingEndMs as number) <= incomingStartMs)) {
-    return null
-  }
 
   let bestId: string | null = null
   let bestDistance = Number.POSITIVE_INFINITY
@@ -450,11 +441,7 @@ export function findReconcilableOpenSleep(
     const openStartMs = toMs(record.startTime)
     if (!Number.isFinite(openStartMs)) return
 
-    if (incomingEndMs !== null) {
-      if (openStartMs < incomingStartMs - OPEN_SLEEP_RECONCILE_TOLERANCE_MS) return
-      if (openStartMs > incomingEndMs) return
-      if (Math.round((incomingEndMs - openStartMs) / MINUTE_MS) > MAX_SLEEP_MINUTES) return
-    } else if (Math.abs(openStartMs - incomingStartMs) > OPEN_SLEEP_DUPLICATE_WINDOW_MS) {
+    if (Math.abs(openStartMs - incomingStartMs) > OPEN_SLEEP_DUPLICATE_WINDOW_MS) {
       return
     }
 

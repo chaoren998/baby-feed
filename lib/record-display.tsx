@@ -123,11 +123,11 @@ export function getRecordTitle(record: DisplayRecord): string {
     }
     case 'BREAST_MILK_BOTTLE': {
       const feeding = record as FeedingRecordDisplay
-      return `母乳瓶喂 ${feeding.breastMilkAmount}ml`
+      return `瓶喂 ${feeding.breastMilkAmount}ml`
     }
     case 'FORMULA': {
       const feeding = record as FeedingRecordDisplay
-      return `奶粉喂养 ${feeding.formulaAmount}ml`
+      return `奶粉 ${feeding.formulaAmount}ml`
     }
     case 'AD_VITAMIN': {
       const health = record as HealthRecordDisplay

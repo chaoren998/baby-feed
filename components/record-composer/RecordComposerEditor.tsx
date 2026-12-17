@@ -305,10 +305,6 @@ export default function RecordComposerEditor({
         body.sleepStartTime = resolveSleepTimerTime(draft.sleepStartTime, draft.sleepTimerStartTime)
         body.sleepEndTime = resolveSleepTimerTime(draft.sleepEndTime, draft.sleepTimerEndTime)
         body.recordedAt = body.sleepEndTime
-        const res=await fetch(`/api/health?babyId=${encodeURIComponent(draft.babyId)}&date=${draft.sleepStartTime.slice(0,10)}&type=SLEEP`)
-        if(res.ok){const rows=await res.json();const conflict=rows.find((row:{id:string;sleepStartTime:string;sleepEndTime:string|null})=>row.id!==draft.editingRecordId&&row.sleepStartTime&&Date.parse(row.sleepStartTime)<Date.parse(body.sleepEndTime as string)&&(!row.sleepEndTime||Date.parse(row.sleepEndTime)>Date.parse(body.sleepStartTime as string)))
-          if(conflict)throw new Error(`与 ${formatBeijingTime(conflict.sleepStartTime)} 开始的睡眠重叠，请核对时间。`)
-        }
       }
       const response = await fetch(endpoint, {
         method,

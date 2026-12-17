@@ -168,7 +168,8 @@ test('dashboard and timeline merge daily sleep intervals and dashboard exposes o
   assert.match(dashboardSource, /findActiveOngoingSleep\(sleepRecords\)/)
   assert.match(dashboardSource, /openFinishSleep\(\{/)
   assert.match(dashboardSource, /getDashboardSleepDisplayTime/)
-  assert.match(timelineSource, /buildSleepCycleDays\(/)
+  assert.match(timelineSource, /<TimelineDayList/)
+  assert.match(readFileSync(new URL('../lib/timeline-records.ts', import.meta.url), 'utf8'), /buildSleepCycleDays\(/)
 })
 
 test('live sleep timer persists to DB, syncs across devices, and closes via PUT', () => {
