@@ -24,7 +24,8 @@
     "next-auth": "^4.24.13",
     "react": "^18",
     "react-dom": "^18",
-    "recharts": "^3.8.0"
+    "recharts": "^3.8.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@libsql/client": "^0.17.3",
@@ -32,6 +33,7 @@
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
+    "@types/web-push": "^3.6.4",
     "eslint": "^8",
     "eslint-config-next": "^15.5.12",
     "postcss": "^8",

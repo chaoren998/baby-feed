@@ -28,6 +28,7 @@ export interface RetentionSummary {
   webhookEvents: number
   webhookDeliveries: number
   reminderExecutions: number
+  systemPushDeliveries: number
 }
 
 let lastRunAt = 0
@@ -42,6 +43,7 @@ function emptySummary(retentionDays: number): RetentionSummary {
     webhookEvents: 0,
     webhookDeliveries: 0,
     reminderExecutions: 0,
+    systemPushDeliveries: 0,
   }
 }
 
@@ -126,9 +128,18 @@ export async function pruneEphemeralData(options?: {
     ids => prisma.reminderExecution.deleteMany({ where: { id: { in: ids } } }),
   )
 
+  summary.systemPushDeliveries = await deleteInBatches(
+    take => prisma.systemPushDelivery.findMany({
+      where: {status:{in:['SENT','FAILED','CANCELLED']},createdAt:{lt:cutoff}},
+      select:{id:true},orderBy:{createdAt:'asc'},take,
+    }),
+    ids => prisma.systemPushDelivery.deleteMany({where:{id:{in:ids}}}),
+  )
+
   const deletedSomething = summary.webhookEvents > 0
     || summary.webhookDeliveries > 0
     || summary.reminderExecutions > 0
+    || summary.systemPushDeliveries > 0
   if (deletedSomething) {
     console.log(
       `[Retention] Pruned older than ${cutoff.toISOString()} — events=${summary.webhookEvents} deliveries=${summary.webhookDeliveries} reminderExecutions=${summary.reminderExecutions}`,

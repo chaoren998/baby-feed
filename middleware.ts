@@ -97,6 +97,10 @@ const authMiddleware = withAuth(
  * 业务路由本身都会再校验一次身份，这里只改写重定向的结果。
  */
 export default async function middleware(req: NextRequest, event: NextFetchEvent) {
+  const canonicalUrl = process.env.NEXTAUTH_URL
+  if (canonicalUrl?.startsWith('https://') && req.headers.get('x-forwarded-proto') !== 'https' && req.nextUrl.protocol !== 'https:' && !req.nextUrl.pathname.startsWith('/api/')) {
+    return NextResponse.redirect(new URL(req.nextUrl.pathname + req.nextUrl.search, canonicalUrl))
+  }
   const response = (await authMiddleware(req as NextRequestWithAuth, event)) ?? NextResponse.next()
 
   if (req.nextUrl.pathname.startsWith('/api/')) {

@@ -1,0 +1,5 @@
+[Unit]
+Description=Renew Baby Feed IP HTTPS certificate
+[Service]
+Type=oneshot
+ExecStart=/opt/baby-feed-certbot/bin/certbot renew --quiet
