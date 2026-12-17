@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import { verifyCareTimersInBrowser } from './verify-care-timers-browser.mjs'
 import { verifyOnlineTimelineInBrowser } from './verify-online-timeline-browser.mjs'
 
@@ -30,7 +31,17 @@ async function saveManifest() {
 }
 
 async function call(label, path, {method='GET',body,user=accounts[0],expected=200,headers={}}={}) {
-  const response = await fetch(origin + path, {method,redirect:'manual',headers:{Origin:origin,...(user?.cookie?{Cookie:user.cookie}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})})
+  const options={method,redirect:'manual',headers:{Origin:origin,...(user?.cookie?{Cookie:user.cookie}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})}
+  let response
+  for(let attempt=0;attempt<3;attempt++) {
+    response=await fetch(origin + path,options)
+    if(response.status!==429 || expected===429 || attempt===2)break
+    const retryAfter=Number(response.headers.get('retry-after'))
+    assert.ok(Number.isFinite(retryAfter) && retryAfter>0 && retryAfter<=900,'限流等待时间无效')
+    await response.text()
+    console.log(`等待接口频率限制：${label}（${retryAfter}秒）`)
+    await delay((retryAfter+1)*1000)
+  }
   const text = await response.text()
   assert.equal(response.status,expected,`${label}：预期 ${expected}，实际 ${response.status}，${text.slice(0,250)}`)
   cases.push({label,result:'通过'})
