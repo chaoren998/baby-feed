@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, ECDH } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
@@ -39,6 +39,8 @@ export async function POST(request:NextRequest){
   if(!data)return json({error},400)
   const subscription=parseIOSPushSubscription(data.subscription)
   if(!subscription)return json({error:'iOS 通知订阅无效'},400)
+  try { ECDH.convertKey(Buffer.from(subscription.keys.p256dh,'base64url'),'prime256v1') }
+  catch { return json({error:'通知加密密钥无效'},400) }
   const endpointHash=createHash('sha256').update(subscription.endpoint).digest('hex')
   try{
     await prisma.$transaction(async tx=>{

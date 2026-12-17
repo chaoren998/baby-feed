@@ -103,7 +103,7 @@ export async function verifyCareTimersInBrowser({ origin, cookie, babyId }) {
     await send('Page.enable')
     await send('Runtime.enable')
     await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
-    await send('Network.setCookie', { name: 'next-auth.session-token', value: cookie, url: origin, httpOnly: true, sameSite: 'Lax' })
+    await send('Network.setCookie', { name: origin.startsWith('https://') ? '__Secure-next-auth.session-token' : 'next-auth.session-token', value: cookie, url: origin, httpOnly: true, secure: origin.startsWith('https://'), sameSite: 'Lax' })
     await goHome()
     await openSleep()
     await click(button('开始睡眠'))

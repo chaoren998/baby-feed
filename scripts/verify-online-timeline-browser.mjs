@@ -41,7 +41,7 @@ export async function verifyOnlineTimelineInBrowser({origin,cookie,babyId,today,
     const click=async expression=>{await waitFor(`!!(${expression})&&!(${expression}).disabled`,'按钮不可用：'+expression);await evaluate(`(${expression}).click()`)}
     await send('Page.enable');await send('Runtime.enable')
     await send('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:1,mobile:true})
-    await send('Network.setCookie',{name:'next-auth.session-token',value:cookie,url:origin,httpOnly:true,sameSite:'Lax'})
+    await send('Network.setCookie',{name:origin.startsWith('https://')?'__Secure-next-auth.session-token':'next-auth.session-token',value:cookie,url:origin,httpOnly:true,secure:origin.startsWith('https://'),sameSite:'Lax'})
     await send('Page.navigate',{url:origin+`/timeline?babyId=${babyId}&date=${today}`})
     await waitFor(`document.querySelectorAll('[data-timeline-record]').length>=10`,'时间轴记录未加载')
     await waitFor(`document.readyState==='complete' && document.fonts.status==='loaded' && Array.from(document.querySelectorAll('link[rel="stylesheet"]')).every(link=>!!link.sheet)`,'时间轴样式尚未加载完成')
