@@ -91,7 +91,9 @@ export async function verifyCareTimersInBrowser({ origin, cookie, babyId }) {
     const goHome = async () => {
       await send('Page.navigate', { url: origin + '/' })
       await waitFor(`!!${button('睡眠')}`, '首页未加载')
-      await delay(500)
+      await waitFor(`document.readyState==='complete' && document.fonts.status==='loaded' && Array.from(document.querySelectorAll('link[rel="stylesheet"]')).every(link=>!!link.sheet)`, '首页资源尚未加载完成')
+      await evaluate(`fetch('/api/auth/session').then(r=>r.json())`)
+      await delay(1000)
     }
     const openSleep = () => click(button('睡眠'))
     const closeSleep = () => click(ariaButton('关闭记录面板'))
