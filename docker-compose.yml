@@ -32,6 +32,9 @@ services:
       # 外部 cron 触发 Webhook 投递队列的口令；留空则 /api/cron/webhook-runner 关闭
       - CRON_SECRET=${CRON_SECRET:-}
       - REMINDER_ENABLED=${REMINDER_ENABLED:-true}
+      - WEB_PUSH_PUBLIC_KEY=${WEB_PUSH_PUBLIC_KEY:-}
+      - WEB_PUSH_PRIVATE_KEY=${WEB_PUSH_PRIVATE_KEY:-}
+      - WEB_PUSH_SUBJECT=${WEB_PUSH_SUBJECT:-mailto:chaoren998@163.com}
       # 停机恢复后只补发最近多少分钟内到期的提醒，0 表示不限制
       - REMINDER_CATCHUP_WINDOW_MINUTES=${REMINDER_CATCHUP_WINDOW_MINUTES:-60}
       - INSTANCE_ID=${INSTANCE_ID:-baby-feed-main}
@@ -44,7 +47,7 @@ services:
     volumes:
       - ${DATA_PATH:-./data}:/app/data
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/site/registration-status').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 10s
       retries: 3

@@ -34,6 +34,7 @@ model User {
   reminderSettings    String?
   quickRecordSettings String?
   rssSubscriptions    RssSubscription[]
+  systemPushSubscriptions SystemPushSubscription[]
 }
 
 model SiteSettings {
@@ -47,6 +48,51 @@ model EmailAccess {
   enabled   Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model SystemPushSubscription {
+  id              String   @id @default(cuid())
+  userId          String
+  endpoint        String   @unique
+  endpointHash    String   @unique
+  p256dh          String
+  auth            String
+  passwordVersion Int
+  enabled         Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries SystemPushDelivery[]
+
+  @@index([userId, enabled])
+}
+
+model SystemPushDelivery {
+  id             String   @id @default(cuid())
+  subscriptionId String
+  eventId        String
+  userId         String
+  babyId         String
+  ruleId         String?
+  title          String
+  body           String?
+  url            String
+  status         String   @default("PENDING")
+  attempts       Int      @default(0)
+  nextAttemptAt  DateTime @default(now())
+  leaseToken     String?
+  leaseUntil     DateTime?
+  sentAt         DateTime?
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  subscription SystemPushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, eventId])
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
 }
 
 model ApiKey {

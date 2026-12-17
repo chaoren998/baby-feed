@@ -1,7 +1,30 @@
 /// <reference lib="webworker" />
 
-const CACHE_NAME = 'baby-feed-v10'
+const CACHE_NAME = 'baby-feed-v11'
 const OFFLINE_URL = '/offline'
+
+self.addEventListener('push', (event) => {
+  let message = {}
+  try { message = event.data ? event.data.json() : {} } catch {}
+  const title = typeof message.title === 'string' ? message.title.slice(0, 200) : 'Baby Feed 提醒'
+  event.waitUntil(self.registration.showNotification(title, {
+    body: typeof message.body === 'string' ? message.body.slice(0, 500) : '',
+    icon: '/icons/icon-192x192.png?v=9',
+    badge: '/icons/icon-192x192.png?v=9',
+    tag: typeof message.tag === 'string' ? message.tag : 'baby-feed-reminder',
+    data: { url: '/settings/reminders' },
+  }))
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const url = new URL('/settings/reminders', self.location.origin).href
+  event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async clients => {
+    const client = clients.find(client => new URL(client.url).origin === self.location.origin)
+    if (client) { await client.navigate(url); return client.focus() }
+    return self.clients.openWindow(url)
+  }))
+})
 
 // 预缓存的静态资源
 const PRECACHE_URLS = [

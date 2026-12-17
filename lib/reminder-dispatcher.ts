@@ -9,6 +9,7 @@ import { prisma } from './prisma'
 import { activityLogger } from './activity-logger'
 import { emitWebhookEvent } from './webhook-service'
 import { logError } from './logger'
+import { enqueueSystemPush } from './system-push'
 
 interface FireReminderParams {
   rule: {
@@ -83,6 +84,8 @@ export async function fireReminder({ rule, context, now, eventId }: FireReminder
 
     const renderedTitle = renderTemplate(rule.notifyTitle, vars)
     const renderedBody = rule.notifyBody ? renderTemplate(rule.notifyBody, vars) : null
+
+    await enqueueSystemPush({eventId,babyId:rule.babyId,ruleId:rule.id,title:renderedTitle,body:renderedBody,now})
 
     // Emit webhook event
     const emitted = await emitWebhookEvent(

@@ -21,6 +21,7 @@ import {
   parseIntervalConfig,
 } from './reminder-core'
 import { CURRENT_VERSION } from './version'
+import { processSystemPushDeliveries } from './system-push'
 
 const schedulerInstanceId = process.env.INSTANCE_ID || randomBytes(6).toString('hex')
 const databaseFingerprint = createHash('sha256')
@@ -235,6 +236,7 @@ class ReminderScheduler {
           logError(`Scheduler: error evaluating rule ${rule.id}`, err)
         }
       }
+      await processSystemPushDeliveries()
     } catch (err) {
       logError('Scheduler: tick failed', err)
     } finally {

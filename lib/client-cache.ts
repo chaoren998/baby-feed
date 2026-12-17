@@ -78,6 +78,21 @@ export function clearPrivateBrowserState(): void {
 }
 
 export async function clearPrivateClientState(): Promise<void> {
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      const registration = await navigator.serviceWorker.getRegistration('/')
+      const subscription = await registration?.pushManager?.getSubscription()
+      if (subscription) {
+        const response = await fetch('/api/reminders/system-notifications', {
+          method: 'DELETE', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({endpoint:subscription.endpoint}), signal:AbortSignal.timeout(5000),
+        })
+        // Remove the local subscription even if its server registration already expired.
+        await subscription.unsubscribe()
+        if (!response.ok && response.status !== 401) console.error('退出时关闭系统提示失败')
+      }
+    } catch { /* Session invalidation and device permission checks still apply on delivery. */ }
+  }
   clearPrivateBrowserState()
   await clearServiceWorkerCache()
 }
