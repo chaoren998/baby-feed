@@ -17,6 +17,17 @@ export async function verifySystemNotificationsBrowser({origin,cookie,subscripti
   const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++counter;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}))})
   const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}
   const wait=async(expression,label)=>{for(let i=0;i<150;i++){if(await evaluate(expression))return;await delay(100)}throw Error(label+'\n'+await evaluate('document.body.innerText'))}
+  const verifyOffSwitch=async()=>{
+   const state=await evaluate(`(()=>{const button=document.querySelector('[data-system-notifications] [role=switch]');if(!button)return null;const track=button.firstElementChild,thumb=track.firstElementChild,style=getComputedStyle(track),bounds=track.getBoundingClientRect();return {checked:button.getAttribute('aria-checked'),disabled:button.disabled,width:bounds.width,height:bounds.height,background:style.backgroundColor,thumbBackground:getComputedStyle(thumb).backgroundColor,display:style.display,visibility:style.visibility}})()`)
+   assert.ok(state,'系统提示开关应显示')
+   assert.equal(state.checked,'false')
+   assert.equal(state.disabled,false)
+   assert.ok(state.width>=40 && state.height>=20)
+   assert.notEqual(state.display,'none')
+   assert.equal(state.visibility,'visible')
+   assert.notEqual(state.background,'rgba(0, 0, 0, 0)','关闭状态应有可见的轨道底色')
+   assert.notEqual(state.background,state.thumbBackground,'关闭状态的轨道与圆点应可区分')
+  }
   await send('Page.enable');await send('Runtime.enable');await send('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:1,mobile:true})
   const equals=cookie.indexOf('=');await send('Network.setCookie',{name:cookie.slice(0,equals),value:cookie.slice(equals+1),url:origin,httpOnly:true,secure:origin.startsWith('https://'),sameSite:'Lax'})
   async function navigate({ios=true,standalone=true,secure=true,permission='default',saveFails=false,serverEnabled=false}={}){
@@ -30,7 +41,12 @@ export async function verifySystemNotificationsBrowser({origin,cookie,subscripti
   await navigate({standalone:false});assert.ok(await evaluate("document.querySelector('[data-system-notifications]').textContent.includes('添加到主屏幕')"));assert.equal(await evaluate("document.querySelector('[role=switch]').disabled"),true);checks.push('iOS浏览器展示添加到主屏幕引导')
   await navigate({permission:'denied'});await wait("document.querySelector('[role=switch]').disabled",'拒绝权限状态错误');assert.ok(await evaluate("document.querySelector('[data-system-notifications]').textContent.includes('允许 Baby Feed 通知')"));checks.push('拒绝系统权限时引导系统设置')
   await navigate();await wait("!document.querySelector('[role=switch]').disabled",'开关未就绪');await evaluate("document.querySelector('[role=switch]').click()");await wait("document.querySelector('[role=switch]').getAttribute('aria-checked')==='true'",'系统提示未开启');const calls=await evaluate('window.__notificationCalls');assert.ok(calls.indexOf('permission')<calls.indexOf('subscribe')&&calls.indexOf('subscribe')<calls.indexOf('POST'));checks.push('点击开关后请求权限、创建订阅并保存，成功后开启')
-  await evaluate("document.querySelector('[role=switch]').click()");await wait("document.querySelector('[role=switch]').getAttribute('aria-checked')==='false' && document.body.innerText.includes('系统提示已关闭')",'系统提示未关闭');checks.push('关闭开关取消本机订阅，保留提醒规则')
+  await evaluate("document.querySelector('[role=switch]').click()");await wait("document.querySelector('[role=switch]').getAttribute('aria-checked')==='false' && document.body.innerText.includes('系统提示已关闭')",'系统提示未关闭');await verifyOffSwitch();checks.push('关闭开关后仍显示关闭状态，并取消本机订阅')
+  await evaluate("window.dispatchEvent(new Event('focus'))");await delay(350);await verifyOffSwitch();checks.push('返回页面后系统提示开关保持可见和关闭状态')
+  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});await verifyOffSwitch();checks.push('深色模式下关闭状态的轨道与圆点清晰可见')
+  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});await verifyOffSwitch();checks.push('浅色模式下关闭状态的轨道与圆点清晰可见')
+  await evaluate("document.querySelector('[role=switch]').click()");await wait("document.querySelector('[role=switch]').getAttribute('aria-checked')==='true'",'系统提示未重新开启');checks.push('关闭后可直接点击开关重新开启')
+  await navigate();await wait("!document.querySelector('[role=switch]').disabled",'关闭状态未加载');await verifyOffSwitch();checks.push('重新进入提醒管理时显示关闭状态的开关')
   await navigate({saveFails:true});await wait("!document.querySelector('[role=switch]').disabled",'开关未就绪');await evaluate("document.querySelector('[role=switch]').click()");await wait("document.body.innerText.includes('保存失败')",'保存失败提示未显示');assert.equal(await evaluate("document.querySelector('[role=switch]').getAttribute('aria-checked')"),'false');assert.ok((await evaluate('window.__notificationCalls')).includes('unsubscribe'));checks.push('订阅保存失败时保持关闭并撤销本机订阅')
   assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'),false);checks.push('393×852手机页面宽度正常')
   assert.deepEqual(errors,[]);return checks
