@@ -44,3 +44,13 @@ test('permission request starts from switch tap and the switch becomes enabled o
   assert.ok(enable.indexOf("method:'POST'")<enable.indexOf('setEnabled(true)'))
   assert.match(component,/系统通知权限已关闭/)
 })
+
+test('system notification off state keeps a visible bordered track with defined theme colors',()=>{
+  const component=readFileSync(new URL('../components/SystemNotificationSetting.tsx',import.meta.url),'utf8')
+  const theme=readFileSync(new URL('../tailwind.config.ts',import.meta.url),'utf8')
+  assert.match(component,/enabled\?'border-brand-500 bg-brand-500':'border-border-strong bg-surface-sunken'/)
+  assert.match(component,/rounded-full border transition-colors/)
+  assert.match(component,/enabled\?'translate-x-6':'translate-x-1'/)
+  assert.match(theme,/sunken:\s*"var\(--surface-sunken\)"/)
+  assert.match(theme,/strong:\s*"var\(--border-strong\)"/)
+})
