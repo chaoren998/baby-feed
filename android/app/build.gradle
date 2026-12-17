@@ -1,0 +1,55 @@
+plugins { id 'com.android.application' }
+
+def privateProperties = new Properties()
+def privateFile = rootProject.file('getui.local.properties')
+if (privateFile.exists()) privateFile.withInputStream { privateProperties.load(it) }
+def getuiAppId = privateProperties.getProperty('GETUI_APP_ID', System.getenv('GETUI_APP_ID') ?: '')
+def applicationPackage = privateProperties.getProperty('ANDROID_APPLICATION_ID', 'com.tutu.growthdiary')
+if (!getuiAppId) throw new GradleException('请配置 android/getui.local.properties 中的 GETUI_APP_ID')
+def signingProperties = new Properties()
+def signingFile = rootProject.file('signing.local.properties')
+if (signingFile.exists()) signingFile.withInputStream { signingProperties.load(it) }
+
+android {
+    namespace 'com.tutu.growthdiary'
+    compileSdk 35
+    defaultConfig {
+        applicationId applicationPackage
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        manifestPlaceholders = [GETUI_APPID: getuiAppId, GT_INSTALL_CHANNEL: 'tutu']
+        buildConfigField 'String', 'GETUI_APP_ID', '"' + getuiAppId + '"'
+        buildConfigField 'String', 'APP_ORIGIN', '"https://154.8.237.238"'
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        release {
+            if (signingFile.exists()) {
+                storeFile rootProject.file(signingProperties.getProperty('storeFile'))
+                storePassword signingProperties.getProperty('storePassword')
+                keyAlias signingProperties.getProperty('keyAlias')
+                keyPassword signingProperties.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug { debuggable true }
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'com.getui:gtsdk:3.3.17.0'
+    implementation 'com.getui:gtc:3.3.5.0'
+}

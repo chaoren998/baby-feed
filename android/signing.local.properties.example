@@ -1,0 +1,4 @@
+storeFile=keystores/tutu-release.jks
+storePassword=
+keyAlias=tutu
+keyPassword=

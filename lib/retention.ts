@@ -75,6 +75,7 @@ export async function pruneEphemeralData(options?: {
 
   const now = options?.now ?? new Date()
   const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000)
+  await prisma.androidPushChallenge.deleteMany({where:{expiresAt:{lt:now}}})
   const summary: RetentionSummary = {
     ...emptySummary(retentionDays),
     cutoff: cutoff.toISOString(),

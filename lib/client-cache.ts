@@ -1,4 +1,5 @@
 import { invalidateRequestCache } from '@/lib/client-request-cache'
+import {androidNativeRequest,hasAndroidNativePush} from './android-native-push'
 
 const PRIVATE_LOCAL_STORAGE_KEYS = [
   'baby-feed:record-composer-active-timer',
@@ -78,6 +79,9 @@ export function clearPrivateBrowserState(): void {
 }
 
 export async function clearPrivateClientState(): Promise<void> {
+  if(hasAndroidNativePush()){
+    try{const status=await androidNativeRequest('status');await androidNativeRequest('disable');await fetch('/api/reminders/android-notifications',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId:status.deviceId}),signal:AbortSignal.timeout(5000)})}catch{}
+  }
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
     try {
       const registration = await navigator.serviceWorker.getRegistration('/')
