@@ -5,11 +5,10 @@ import { logError } from '@/lib/logger'
 import { enforceRateLimit, buildIpActionKey } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { safeParseBody, validatePassword } from '@/lib/validation'
-import { getAllowRegistration } from '@/lib/site-settings'
+import { normalizeAccessEmail, ACCESS_DENIED_MESSAGE } from '@/lib/account-access-policy'
 import { validateInviteCode, consumeInviteCode } from '@/lib/invite'
 import { Prisma } from '@/app/generated/prisma/client'
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const BABY_ROLES = ['OWNER', 'EDITOR', 'VIEWER']
 
 export async function POST(request: NextRequest) {
@@ -17,10 +16,7 @@ export async function POST(request: NextRequest) {
     const url = new URL(request.url)
     const inviteCode = url.searchParams.get('code')?.trim().toLowerCase() ?? null
 
-    const allowRegistration = await getAllowRegistration()
-    const inviteRequired = !allowRegistration
-    // A closed registration still accepts an admin invite or a baby share code,
-    // so family members can create their own account from an invite link.
+    // 家庭邀请码用于加入家庭；注册始终需要邮箱授权。
     let adminInvite = false
     let babyInvite: {
       id: string
@@ -43,12 +39,8 @@ export async function POST(request: NextRequest) {
           && (candidate.maxUses === 0 || candidate.usedCount < candidate.maxUses)
         if (usable && candidate) {
           babyInvite = candidate
-        } else if (inviteRequired) {
-          return NextResponse.json({ error: '管理员已关闭注册功能' }, { status: 403 })
         }
       }
-    } else if (inviteRequired) {
-      return NextResponse.json({ error: '管理员已关闭注册功能' }, { status: 403 })
     }
 
     const registerRateLimit = enforceRateLimit({
@@ -73,12 +65,13 @@ export async function POST(request: NextRequest) {
     }
 
     const { email, password, name } = body
+    const normalizedEmail = normalizeAccessEmail(email)
 
     if (!email || !password || !name) {
       return NextResponse.json({ error: '缺少必要字段' }, { status: 400 })
     }
 
-    if (typeof email !== 'string' || !EMAIL_REGEX.test(email)) {
+    if (!normalizedEmail) {
       return NextResponse.json({ error: '邮箱格式不正确' }, { status: 400 })
     }
 
@@ -94,8 +87,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: passwordError }, { status: 400 })
     }
 
+    const emailAccess = await prisma.emailAccess.findUnique({where:{email:normalizedEmail}})
+    if (!emailAccess?.enabled) return NextResponse.json({error:ACCESS_DENIED_MESSAGE},{status:403})
+
     const existingUser = await prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() }
+      where: { email: normalizedEmail }
     })
 
     if (existingUser) {
@@ -105,9 +101,11 @@ export async function POST(request: NextRequest) {
     const hashedPassword = await bcrypt.hash(password, 12)
 
     const user = await prisma.$transaction(async tx => {
+      const claimed=await tx.emailAccess.updateMany({where:{email:normalizedEmail,enabled:true},data:{updatedAt:new Date()}})
+      if (claimed.count!==1) throw new Error('ACCOUNT_ACCESS_DENIED')
       const created = await tx.user.create({
         data: {
-          email: email.toLowerCase().trim(),
+          email: normalizedEmail,
           password: hashedPassword,
           name: name.trim(),
           activeBabyId: babyInvite?.babyId ?? null,
@@ -141,7 +139,7 @@ export async function POST(request: NextRequest) {
         })
       } else if (adminInvite && inviteCode) {
         const consumed = await consumeInviteCode(inviteCode, created.id, tx)
-        if (inviteRequired && !consumed) throw new Error('INVITE_CONFLICT')
+        if (!consumed) throw new Error('INVITE_CONFLICT')
       }
       return created
     })
@@ -152,6 +150,7 @@ export async function POST(request: NextRequest) {
       name: user.name
     }, { status: 201 })
   } catch (error) {
+    if (error instanceof Error && error.message === 'ACCOUNT_ACCESS_DENIED') return NextResponse.json({error:ACCESS_DENIED_MESSAGE},{status:403})
     if (error instanceof Error && error.message === 'INVITE_CONFLICT') {
       return NextResponse.json({ error: '邀请码已失效或已被使用' }, { status: 409 })
     }

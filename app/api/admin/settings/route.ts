@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/admin'
 import { safeParseBody, validateSameOrigin } from '@/lib/validation'
-import { getSiteSettings, setAllowRegistration } from '@/lib/site-settings'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
 import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
@@ -22,8 +21,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const settings = await getSiteSettings()
-    return NextResponse.json(settings, {
+    return NextResponse.json({ allowRegistration: true, emailWhitelistRequired: true }, {
       headers: noStoreHeaders,
     })
   } catch (error) {
@@ -60,7 +58,7 @@ export async function PUT(request: NextRequest) {
     const { allowRegistration } = body
 
     if (typeof allowRegistration === 'boolean') {
-      await setAllowRegistration(allowRegistration)
+      return NextResponse.json({ error: '注册权限请由主账号在“设置 → 账号管理”中管理' }, { status: 403, headers: noStoreHeaders })
     }
 
     return NextResponse.json({ success: true })

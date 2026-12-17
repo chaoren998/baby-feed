@@ -54,11 +54,12 @@ interface Props {
   currentVersion: string
   initialBabies?: BabyInfo[]
   activeBabyId?: string | null
+  canManageAccounts?: boolean
 }
 
 type ModalType = 'addBaby' | 'editBaby' | 'editName' | 'changePassword' | null
 
-export default function SettingsComponent({ userName, userEmail, currentVersion, initialBabies = [], activeBabyId: initialActiveBabyId }: Props) {
+export default function SettingsComponent({ userName, userEmail, currentVersion, initialBabies = [], activeBabyId: initialActiveBabyId, canManageAccounts=false }: Props) {
   const router = useRouter()
   const [babies, setBabies] = useState<BabyInfo[]>(initialBabies)
   const [loading, setLoading] = useState(initialBabies.length === 0)
@@ -471,6 +472,7 @@ export default function SettingsComponent({ userName, userEmail, currentVersion,
         </div>
 
         <div className="space-y-2 pt-2 border-t border-border-soft">
+          {canManageAccounts && <button type="button" onClick={()=>router.push('/settings/accounts')} className="mobile-touch-target flex w-full items-center justify-between rounded-xl px-2 py-3 text-left transition hover:bg-surface-muted"><span className="flex items-center gap-3"><UserCog size={18} className="text-foreground-subtle"/><span className="text-foreground-soft">账号管理</span></span><span className="text-sm text-foreground-subtle">›</span></button>}
           <button
             onClick={() => router.push('/settings/quick-records')}
             className="mobile-touch-target w-full flex items-center justify-between rounded-xl px-2 py-3 text-left transition group hover:bg-surface-muted"

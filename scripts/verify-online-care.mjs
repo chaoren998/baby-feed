@@ -12,7 +12,10 @@ const reportPath = process.env.ONLINE_CARE_REPORT
 assert.ok(manifestPath && reportPath, '必须指定测试账号清单和测试报告路径')
 const resumed = process.env.ONLINE_CARE_RESUME === 'true' ? JSON.parse(await readFile(manifestPath,'utf8')) : null
 if (resumed) assert.equal(resumed.origin,origin,'恢复测试必须使用相同线上地址')
-const runId = resumed?.runId || 'care-' + randomBytes(6).toString('hex')
+const runId = resumed?.runId || process.env.ONLINE_CARE_RUN_ID || 'care-' + randomBytes(6).toString('hex')
+assert.match(runId,/^[a-z0-9-]+$/,'测试批次名称无效')
+const ownerCookiePath = process.env.ONLINE_CARE_OWNER_COOKIE_FILE
+const accessManager = ownerCookiePath ? {cookie:(await readFile(ownerCookiePath,'utf8')).trim()} : null
 const password = resumed?.accounts[0]?.password || 'Care-' + randomBytes(16).toString('hex') + '-2026'
 const accounts = resumed?.accounts || []
 const cases = []
@@ -36,6 +39,9 @@ async function call(label, path, {method='GET',body,user=accounts[0],expected=20
 
 async function registerAndLogin(role) {
   const email = `${runId}-${role.toLowerCase()}@example.invalid`
+  if (accessManager) {
+    await call(`测试邮箱授权 ${role}`, '/api/account-access', {method:'POST',user:accessManager,body:{email},expected:201})
+  }
   const registered = await call(`测试账号注册 ${role}`, '/api/auth/register', {method:'POST',user:null,body:{email,name:'线上验收'+role,password},expected:201})
   accounts.push({id:registered.id,email,role,password})
   await saveManifest()

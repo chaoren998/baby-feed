@@ -6,6 +6,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { auth } from '@/lib/auth'
+import { redirect } from 'next/navigation'
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -66,6 +67,8 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const session = await getServerSession()
+  const path = (await headers()).get('x-baby-feed-path')
+  if (path && !['/login','/register','/offline'].includes(path) && !session?.user) redirect('/login')
 
   return (
     <html lang="zh-CN" data-scroll-behavior="smooth">

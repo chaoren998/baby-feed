@@ -8,6 +8,7 @@ import { noStoreHeaders } from '@/lib/api-helpers'
 import { issueTokens, verifyBindTicket } from '@/lib/miniprogram-token'
 import { getWechatConfig } from '@/lib/wechat'
 import { logError } from '@/lib/logger'
+import { isMainAccount, ACCESS_DENIED_MESSAGE } from '@/lib/account-access-policy'
 
 const PROVIDER = 'wechat-miniprogram'
 
@@ -44,11 +45,12 @@ export async function POST(request: NextRequest) {
 
     const user = await prisma.user.findUnique({
       where: { email },
-      select: { id: true, name: true, password: true, passwordVersion: true },
+      select: { id: true, name: true, password: true, passwordVersion: true, email:true, accessEnabled:true },
     })
     if (!user || !user.password || !(await bcrypt.compare(password, user.password))) {
       return NextResponse.json({ error: '邮箱或密码不正确' }, { status: 401, headers: noStoreHeaders })
     }
+    if (!user.accessEnabled && !isMainAccount(user.email)) return NextResponse.json({error:ACCESS_DENIED_MESSAGE},{status:403,headers:noStoreHeaders})
 
     const conflicting = await prisma.authIdentity.findUnique({
       where: { provider_appId_openId: { provider: PROVIDER, appId: ticket.appId, openId: ticket.openId } },

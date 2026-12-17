@@ -17,6 +17,7 @@ import { NextRequest } from 'next/server'
 import { getClientIp as getClientIpFromRequest } from './rate-limit'
 import { logError } from '@/lib/logger'
 import { activityLogger } from '@/lib/activity-logger'
+import { isMainAccount } from '@/lib/account-access-policy'
 
 const API_KEY_PREFIX = 'bfk_'
 
@@ -110,13 +111,14 @@ export async function authByApiKey(request: NextRequest): Promise<Session | null
   try {
     const apiKey = await prisma.apiKey.findUnique({
       where: { keyHash },
-      include: { user: { select: { id: true, email: true, name: true, role: true } } }
+      include: { user: { select: { id: true, email: true, name: true, role: true, accessEnabled:true } } }
     })
 
     if (!apiKey) {
       recordFailedAttempt(ip)
       return null
     }
+    if (!apiKey.user.accessEnabled && !isMainAccount(apiKey.user.email)) return null
 
     // 检查是否过期
     if (apiKey.expiresAt && new Date(apiKey.expiresAt) < new Date()) {

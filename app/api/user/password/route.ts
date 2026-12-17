@@ -7,6 +7,7 @@ import { getRateLimit } from '@/lib/rate-limit-config'
 import { safeParseBody, validateSameOrigin, validatePassword } from '@/lib/validation'
 import { noStoreHeaders } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
+import { isMainAccount, normalizeAccessEmail } from '@/lib/account-access-policy'
 
 // PUT /api/user/password - 修改密码
 export async function PUT(request: NextRequest) {
@@ -88,9 +89,12 @@ export async function PUT(request: NextRequest) {
     // 纯微信账号可以在这里补全邮箱，让网页端也能登录
     let nextEmail: string | undefined
     if (!user.email && typeof body.email === 'string' && body.email.trim()) {
-      const candidate = body.email.toLowerCase().trim()
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) {
+      const candidate = normalizeAccessEmail(body.email)
+      if (!candidate) {
         return NextResponse.json({ error: '邮箱格式不正确' }, { status: 400, headers: noStoreHeaders })
+      }
+      if (isMainAccount(candidate)) {
+        return NextResponse.json({ error: '该邮箱属于主账号' }, { status: 403, headers: noStoreHeaders })
       }
       const emailOwner = await prisma.user.findUnique({ where: { email: candidate }, select: { id: true } })
       if (emailOwner && emailOwner.id !== session.user.id) {
@@ -102,6 +106,13 @@ export async function PUT(request: NextRequest) {
     // 哈希新密码并更新，同时递增 passwordVersion 使所有现有 JWT 失效
     const hashedPassword = await bcrypt.hash(newPassword, 12)
     await prisma.$transaction(async (tx) => {
+      if (nextEmail) {
+        const access = await tx.emailAccess.updateMany({
+          where: { email: nextEmail, enabled: true },
+          data: { updatedAt: new Date() },
+        })
+        if (access.count !== 1) throw new Error('EMAIL_ACCESS_REQUIRED')
+      }
       const updated = await tx.user.updateMany({
         where: { id: session.user.id, password: user.password },
         data: {
@@ -124,6 +135,9 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ message: '密码修改成功，请重新登录' }, { headers: noStoreHeaders })
   } catch (error) {
+    if (error instanceof Error && error.message === 'EMAIL_ACCESS_REQUIRED') {
+      return NextResponse.json({ error: '请先由主账号授权该邮箱' }, { status: 403, headers: noStoreHeaders })
+    }
     if (error instanceof Error && error.message === 'PASSWORD_UPDATE_CONFLICT') {
       return NextResponse.json({ error: '密码已被其他请求修改，请重新登录后重试' }, { status: 409, headers: noStoreHeaders })
     }

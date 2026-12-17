@@ -9,6 +9,7 @@ import { logError } from '@/lib/logger'
 import { enforceRateLimit } from './rate-limit'
 import { getRateLimit } from './rate-limit-config'
 import { verifyAccessToken } from './miniprogram-token'
+import { isMainAccount } from './account-access-policy'
 
 interface SessionUser {
   id: string
@@ -75,7 +76,7 @@ export const authOptions: AuthOptions = {
           where: { email: normalizedEmail }
         })
 
-        if (!user || !user.password) {
+        if (!user || !user.password || (!user.accessEnabled && !isMainAccount(user.email))) {
           return null
         }
 
@@ -149,9 +150,13 @@ export const authOptions: AuthOptions = {
       return token
     },
     async session({ session, token }: { session: Session; token: JWT }) {
+      const user = typeof token.id === 'string' ? await prisma.user.findUnique({where:{id:token.id},select:{email:true,name:true,role:true,accessEnabled:true,passwordVersion:true}}) : null
+      if (!user || (!user.accessEnabled && !isMainAccount(user.email)) || ((token.passwordVersion as number) ?? 0) < user.passwordVersion) return {expires:session.expires} as Session
       if (session.user) {
         session.user.id = token.id as string
-        session.user.role = token.role as string
+        session.user.email = user.email || ''
+        session.user.name = user.name
+        session.user.role = user.role
       }
       return session
     }
@@ -164,6 +169,9 @@ interface UserCacheEntry {
   exists: boolean
   passwordVersion: number
   role: string
+  email: string
+  name: string
+  accessEnabled: boolean
 }
 
 /**
@@ -183,9 +191,9 @@ async function authByMiniProgramToken(request: NextRequest): Promise<Session | n
 
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, email: true, name: true, role: true, passwordVersion: true },
+    select: { id: true, email: true, name: true, role: true, passwordVersion: true, accessEnabled:true },
   })
-  if (!user) return null
+  if (!user || (!user.accessEnabled && !isMainAccount(user.email))) return null
   if (payload.pv < user.passwordVersion) return null
 
   return {
@@ -202,13 +210,16 @@ async function authByMiniProgramToken(request: NextRequest): Promise<Session | n
 async function validateUser(userId: string): Promise<UserCacheEntry | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, passwordVersion: true, role: true }
+    select: { id: true, passwordVersion: true, role: true, email:true, name:true, accessEnabled:true }
   })
 
   return {
     exists: !!user,
     passwordVersion: user?.passwordVersion ?? 0,
     role: user?.role ?? 'USER',
+    email: user?.email || '',
+    name: user?.name || '',
+    accessEnabled: Boolean(user && (user.accessEnabled || isMainAccount(user.email))),
   }
 }
 
@@ -238,7 +249,7 @@ export async function auth(request: NextRequest): Promise<Session | null> {
 
       // Fix 3: 验证用户存在性 + 密码版本（防止被删除或密码变更后 JWT 仍有效）
       const userEntry = await validateUser(userId)
-      if (!userEntry || !userEntry.exists) {
+      if (!userEntry || !userEntry.exists || !userEntry.accessEnabled) {
         return null
       }
 
@@ -251,8 +262,8 @@ export async function auth(request: NextRequest): Promise<Session | null> {
       return {
         user: {
           id: token.id as string,
-          email: token.email as string,
-          name: token.name as string,
+          email: userEntry.email,
+          name: userEntry.name,
           role: userEntry.role
         },
         expires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()

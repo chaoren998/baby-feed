@@ -5,6 +5,7 @@ import Settings from '@/components/Settings'
 import { auth } from '@/lib/auth'
 import { getPreloadedBabies } from '@/lib/server-babies'
 import { CURRENT_VERSION } from '@/lib/version'
+import { isMainAccount } from '@/lib/account-access-policy'
 
 async function getServerSession() {
   const headerStore = await headers()
@@ -29,6 +30,7 @@ export default async function SettingsPage() {
       userName={session.user.name}
       userEmail={session.user.email}
       currentVersion={CURRENT_VERSION}
+      canManageAccounts={isMainAccount(session.user.email)}
       initialBabies={babiesResult.babies}
       activeBabyId={babiesResult.activeBabyId}
     />
