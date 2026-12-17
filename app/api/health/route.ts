@@ -7,7 +7,7 @@ import { buildUserActionKey, enforceRateLimit } from '@/lib/rate-limit'
 import { getRateLimit } from '@/lib/rate-limit-config'
 import { noStoreHeaders, getBeijingDayRange, buildSleepAwareOrClause } from '@/lib/api-helpers'
 import { logError } from '@/lib/logger'
-import { emitHealthCreated, emitHealthUpdated } from '@/lib/webhook-service'
+import { emitHealthCreated } from '@/lib/webhook-service'
 import { findReconcilableOpenSleep } from '@/lib/sleep-trend'
 import { rescheduleIntervalRulesForRecordChange } from '@/lib/reminder-rescheduler'
 import { syncAutoVaccineReminders } from '@/lib/reminder-auto-vaccine'
@@ -243,17 +243,16 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await prisma.$transaction(async tx => {
-      if (typedType === 'SLEEP' && typedSleepStartTime) {
+      if (typedType === 'SLEEP' && typedSleepStartTime && !typedSleepEndTime) {
         const incomingStart = new Date(typedSleepStartTime)
-        const incomingEnd = typedSleepEndTime ? new Date(typedSleepEndTime) : null
         const openCandidates = await tx.healthRecord.findMany({
           where: {
             babyId,
             type: 'SLEEP',
             sleepEndTime: null,
             sleepStartTime: {
-              gte: new Date(incomingStart.getTime() - 24 * 60 * 60 * 1000),
-              lte: incomingEnd ?? new Date(incomingStart.getTime() + 24 * 60 * 60 * 1000),
+              gte: new Date(incomingStart.getTime() - 30 * 60 * 1000),
+              lte: new Date(incomingStart.getTime() + 30 * 60 * 1000),
             },
           },
           include: { baby: true, toothEruptions: true },
@@ -265,36 +264,12 @@ export async function POST(request: NextRequest) {
             .filter((item): item is typeof item & { sleepStartTime: Date } => item.sleepStartTime !== null)
             .map((item) => ({ id: item.id, startTime: item.sleepStartTime })),
           incomingStart,
-          incomingEnd,
+          null,
         )
 
         if (matchedId) {
           const matchedOpen = openCandidates.find((item) => item.id === matchedId)!
-          if (!incomingEnd) {
-            return { record: matchedOpen, previousRecord: null, mode: 'deduped' as const }
-          }
-
-          const closed = await tx.healthRecord.update({
-            where: { id: matchedOpen.id },
-            data: {
-              sleepStartTime: incomingStart,
-              sleepEndTime: incomingEnd,
-              sleepQuality: typedSleepQuality ?? matchedOpen.sleepQuality,
-              recordedAt: new Date(recordedAt),
-              notes: typedNotes !== undefined ? typedNotes : matchedOpen.notes,
-            },
-            include: { baby: true, toothEruptions: true },
-          })
-
-          await rescheduleIntervalRulesForRecordChange({
-            userId: session.user.id,
-            babyId,
-            sourceType: 'health',
-            oldRecord: matchedOpen,
-            newRecord: closed,
-            db: tx,
-          })
-          return { record: closed, previousRecord: matchedOpen, mode: 'closed' as const }
+          return { record: matchedOpen, mode: 'deduped' as const }
         }
       }
 
@@ -359,16 +334,12 @@ export async function POST(request: NextRequest) {
           db: tx,
         })
       }
-      return { record: completed, previousRecord: null, mode: 'created' as const }
+      return { record: completed, mode: 'created' as const }
     })
 
-    const { record, previousRecord, mode } = result
+    const { record, mode } = result
 
-    if (mode === 'closed' && previousRecord) {
-      await emitHealthUpdated(session.user.id, previousRecord, record, record.baby).catch(error => {
-        logError('Failed to emit health updated webhook', error)
-      })
-    } else if (mode === 'created') {
+    if (mode === 'created') {
       await emitHealthCreated(session.user.id, record, record.baby).catch(error => {
         logError('Failed to emit health created webhook', error)
       })

@@ -589,8 +589,6 @@ export function RecordComposerProvider({ children }: { children: ReactNode }) {
     sleepOperationInFlight.current=true;sleepSyncVersion.current+=1
     setSleepTimerBusy(true);setSleepTimerError('')
     try{
-      const recent=await fetch(`/api/health?babyId=${encodeURIComponent(t.babyId)}&date=${value.slice(0,10)}&type=SLEEP`)
-      if(recent.ok){const rows=await recent.json();if(rows.some((row:{id:string;sleepEndTime:string})=>row.id!==t.recordId&&row.sleepEndTime&&Date.parse(row.sleepEndTime)>ms))throw new Error('与之前的睡眠重叠，请核对入睡时间。')}
       const response=await fetch(`/api/health/${t.recordId}?babyId=${encodeURIComponent(t.babyId)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:"SLEEP",toothCodes:null,sleepStartTime:toBeijingISO(value),recordedAt:toBeijingISO(value)})})
       if(!response.ok)throw new Error((await response.json()).error||'修改失败，请重试')
       setActiveTimer('sleep', current => current?.kind === 'sleep' && current.recordId === t.recordId ? {...current,startedAt:ms} : current);invalidateRecordRelatedCaches(t.babyId)

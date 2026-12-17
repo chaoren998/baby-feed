@@ -507,7 +507,7 @@ test('a next-morning completed nap supersedes an unclosed overnight sleep', () =
   assert.equal(trend.cycles[1].daytimeMinutes, 60)
 })
 
-test('findActiveOngoingSleep returns only an unsuperseded ongoing sleep within 24 hours', () => {
+test('findActiveOngoingSleep returns the newest unfinished sleep within 24 hours', () => {
   const nowMs = new Date('2026-12-12T10:04:00+08:00').getTime()
 
   // 正常跨午夜进行中
@@ -516,8 +516,8 @@ test('findActiveOngoingSleep returns only an unsuperseded ongoing sleep within 2
     { id: 'open', startTime: new Date('2026-12-11T20:45:00+08:00').toISOString() },
   )
 
-  // 已被已完成记录覆盖 -> 返回 null
-  assert.equal(
+  // 已完成记录与进行中睡眠分别保留。
+  assert.deepEqual(
     findActiveOngoingSleep(
       [
         record('ghost', '2026-12-11T20:45:00+08:00', null),
@@ -525,7 +525,7 @@ test('findActiveOngoingSleep returns only an unsuperseded ongoing sleep within 2
       ],
       nowMs,
     ),
-    null,
+    { id: 'ghost', startTime: new Date('2026-12-11T20:45:00+08:00').toISOString() },
   )
 
   // 夜醒后第二段仍在睡 -> 保留第二段
@@ -563,16 +563,16 @@ test('calculateMergedDaySleep merges duplicate records on the same day without d
   assert.equal(result.count, 2)
 })
 
-test('findReconcilableOpenSleep closes matching open sleep and deduplicates repeated starts', () => {
+test('findReconcilableOpenSleep deduplicates repeated starts and keeps completed sleep independent', () => {
   const open = [
     { id: 'nap-open', startTime: '2026-12-11T13:00:00+08:00' },
     { id: 'night-open', startTime: '2026-12-11T20:45:00+08:00' },
   ]
 
-  // 补录完整夜睡（哪怕微调了入睡时间 15 分钟）-> 命中 night-open
+  // 补记已完成睡眠独立保存。
   assert.equal(
     findReconcilableOpenSleep(open, '2026-12-11T21:00:00+08:00', '2026-12-12T08:50:00+08:00'),
-    'night-open',
+    null,
   )
 
   // 不相干的早先午睡不会被误更新

@@ -1,22 +1,23 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import TimelineEditRecordModal from '@/components/TimelineEditRecordModal'
-import RecordActionMenu from '@/components/RecordActionMenu'
-import { formatBeijingTime, getBeijingHour, formatDurationChinese } from '@/lib/time'
+import TimelineDayList from '@/components/TimelineDayList'
+import TimelineRecordDetails from '@/components/TimelineRecordDetails'
 import { getBeijingDateStr } from '@/lib/api-helpers'
-import { buildSleepCycleDays } from '@/lib/sleep-trend'
+import { timelineContext, timelineIntervals, type TimelineContext, type TimelineRecord as DetailRecord } from '@/lib/timeline-records'
 import { dedupeRequest, invalidateRequestCache } from '@/lib/client-request-cache'
 import type { PreloadedTimelineRecord } from '@/lib/server-timeline'
 import type { PrimaryToothCode } from '@/lib/tooth-eruptions'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { getRecordIcon, getRecordTitle } from '@/lib/record-display'
-import type { DisplayRecord } from '@/lib/record-display'
+
+
 
 interface Baby {
   id: string
   name: string
+  role?: string
 }
 
 interface FeedingRecord {
@@ -26,6 +27,9 @@ interface FeedingRecord {
   endTime?: string | null
   leftBreastDuration?: number | null
   rightBreastDuration?: number | null
+  leftBreastSeconds?: number | null
+  rightBreastSeconds?: number | null
+  lastBreastSide?: string | null
   breastMilkAmount?: number | null
   formulaAmount?: number | null
   solidFoodName?: string | null
@@ -52,6 +56,10 @@ interface HealthRecord {
   vaccineTotalDoses?: number | null
   diaperType?: string | null
   diaperStatus?: string | null
+  stoolColor?: string | null
+  stoolShapes?: string | null
+  stoolAmount?: string | null
+  diaperRash?: boolean | null
   adGiven?: boolean | null
   vitaminDGiven?: boolean | null
   customName?: string | null
@@ -73,13 +81,6 @@ function getRecordCategory(record: TimelineRecord): Exclude<TimelineCategory, 'a
   if (record.type === 'SLEEP') return 'sleep'
   if (record.type === 'DIAPER') return 'diaper'
   return 'health'
-}
-
-function isMilkFeedingRecord(record: TimelineRecord): record is FeedingRecord {
-  return (
-    record.recordType === 'feeding' &&
-    (record.type === 'BREAST_MILK' || record.type === 'BREAST_MILK_BOTTLE' || record.type === 'FORMULA')
-  )
 }
 
 interface Props {
@@ -134,8 +135,9 @@ async function fetchTimelineRecords(babyId: string, dateStr: string) {
     fetch(`/api/health?babyId=${babyId}&date=${dateStr}`),
   ])
 
-  const feedingDataRaw = feedingResponse.ok ? await feedingResponse.json() : []
-  const healthDataRaw = healthResponse.ok ? await healthResponse.json() : []
+  if (!feedingResponse.ok || !healthResponse.ok) throw new Error('记录加载失败，请重试')
+  const feedingDataRaw = await feedingResponse.json()
+  const healthDataRaw = await healthResponse.json()
   const feedingData = Array.isArray(feedingDataRaw) ? feedingDataRaw : []
   const healthData = Array.isArray(healthDataRaw) ? healthDataRaw : []
 
@@ -177,11 +179,11 @@ function findAdjacentValidDate(validDates: string[], currentDateStr: string, dir
 }
 
 function DeleteConfirmDialog({
-  onConfirm, 
-  onCancel 
-}: { 
+  onConfirm,
+  onCancel
+}: {
   onConfirm: () => void
-  onCancel: () => void 
+  onCancel: () => void
 }) {
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4">
@@ -209,123 +211,13 @@ function DeleteConfirmDialog({
   )
 }
 
-const TimelineRecordItem = memo(function TimelineRecordItem({
-  record,
-  viewingDateStr,
-  intervalLabel,
-  onEdit,
-  onDelete,
-  menuOpenId,
-  onMenuToggle,
-}: {
-  record: TimelineRecord
-  viewingDateStr: string
-  intervalLabel?: string | null
-  onEdit: (record: TimelineRecord) => void
-  onDelete: (id: string, type: 'feeding' | 'health') => void
-  menuOpenId: string | null
-  onMenuToggle: (id: string | null) => void
-}) {
-  const isFeeding = record.recordType === 'feeding'
-  const time = isFeeding
-    ? record.startTime
-    : getSleepRecordDisplayTime(record as HealthRecord, viewingDateStr)
-  const isMenuOpen = menuOpenId === record.id
-
-  return (
-    <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-surface hover:bg-orange-50/40 rounded-element border border-orange-100/70 transition">
-      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-        <span className="w-11 shrink-0 font-mono text-xs font-semibold text-clay-700 tabular-nums">
-          {formatBeijingTime(time)}
-        </span>
-        <div className="w-8 h-8 rounded-full bg-orange-50/90 border border-orange-100/80 flex items-center justify-center flex-shrink-0">
-          {getRecordIcon(record.type)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <p className="break-words text-sm font-medium leading-5 text-foreground">
-              {getRecordTitle(record as DisplayRecord)}
-            </p>
-            {intervalLabel && (
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-600 border border-rose-100 text-[10px] font-medium whitespace-nowrap">
-                间隔 {intervalLabel}
-              </span>
-            )}
-          </div>
-          {record.notes && (
-            <p className="text-xs text-stone-400 truncate mt-0.5">{record.notes}</p>
-          )}
-        </div>
-      </div>
-      <div className="shrink-0">
-        <RecordActionMenu
-          open={isMenuOpen}
-          onOpenChange={(open) => onMenuToggle(open ? record.id : null)}
-          onEdit={() => onEdit(record)}
-          onDelete={() => onDelete(record.id, isFeeding ? 'feeding' : 'health')}
-          ariaLabel={`${getRecordTitle(record as DisplayRecord)}操作`}
-        />
-      </div>
-    </div>
-  )
-})
-
-const TimelineRecordSection = memo(function TimelineRecordSection({
-  label,
-  timeRange,
-  records,
-  viewingDateStr,
-  feedingIntervalById,
-  onEdit,
-  onDelete,
-  menuOpenId,
-  onMenuToggle,
-}: {
-  label: string
-  timeRange: string
-  records: TimelineRecord[]
-  viewingDateStr: string
-  feedingIntervalById: Map<string, string>
-  onEdit: (record: TimelineRecord) => void
-  onDelete: (id: string, type: 'feeding' | 'health') => void
-  menuOpenId: string | null
-  onMenuToggle: (id: string | null) => void
-}) {
-  if (records.length === 0) return null
-
-  return (
-    <div>
-      <div className="flex items-center gap-2 px-3 pt-3 pb-1.5">
-        <span className="text-xs font-bold text-foreground-soft">{label}</span>
-        <span className="text-[10px] text-stone-400 font-mono">{timeRange}</span>
-        <div className="flex-1 h-px bg-orange-100/80"></div>
-        <span className="text-[11px] font-medium text-stone-400">{records.length}条</span>
-      </div>
-      <div className="space-y-1.5 px-3 pb-3">
-        {records.map((record) => (
-          <TimelineRecordItem
-            key={record.id}
-            record={record}
-            viewingDateStr={viewingDateStr}
-            intervalLabel={feedingIntervalById.get(record.id) ?? null}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            menuOpenId={menuOpenId}
-            onMenuToggle={onMenuToggle}
-          />
-        ))}
-      </div>
-    </div>
-  )
-})
-
 export default function TimelineComponent({
   selectedBabyId,
   onSelectBaby,
   initialBabies = [],
   initialSelectedBabyId = null,
   initialDate,
-  preserveInitialDate = false,
+
   initialRecords = [],
   initialValidDates = [],
 }: Props) {
@@ -340,9 +232,13 @@ export default function TimelineComponent({
   const [isCalendarOpen, setIsCalendarOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; type: 'feeding' | 'health' } | null>(null)
   const [editingRecord, setEditingRecord] = useState<TimelineRecord | null>(null)
-  const [recordMenuOpenId, setRecordMenuOpenId] = useState<string | null>(null)
+  const [editError, setEditError] = useState('')
+  const [details, setDetails] = useState<{ record: DetailRecord; date: string } | null>(null)
+  const [context, setContext] = useState<TimelineContext[]>([])
+  const [contextError, setContextError] = useState('')
   const [saving, setSaving] = useState(false)
   const [activeCategory, setActiveCategory] = useState<TimelineCategory>('all')
+  const [loadedCounts, setLoadedCounts] = useState<Record<TimelineCategory, number> | null>(null)
   const latestRequestKeyRef = useRef<string | null>(null)
   const datePickerWrapperRef = useRef<HTMLDivElement | null>(null)
   const calendarInputRef = useRef<HTMLInputElement | null>(null)
@@ -355,6 +251,7 @@ export default function TimelineComponent({
     }
     return false
   })
+  const initialRecordsConsumed = useRef(false)
   const currentDateStr = getBeijingDateStr(currentDate)
   useEffect(()=>{
     window.dispatchEvent(new CustomEvent('baby-feed:date-context',{detail:currentDateStr}))
@@ -442,34 +339,29 @@ export default function TimelineComponent({
     }
   }, [])
 
-  useEffect(()=>{
-    const refresh=()=>{if(selectedBabyId){void fetchValidDates(selectedBabyId);void fetchRecordsForDate(selectedBabyId,currentDateStr)}}
-    window.addEventListener('baby-feed:records-updated',refresh)
-    return ()=>window.removeEventListener('baby-feed:records-updated',refresh)
-  },[selectedBabyId,currentDateStr,fetchValidDates,fetchRecordsForDate])
-
-  const syncDateToNearestValid = useCallback(async (babyId: string, nextValidDates?: string[]) => {
-    const availableDates = nextValidDates ?? validDates
-    if (availableDates.length === 0) {
-      setRecords([])
-      return
+  useEffect(() => {
+    if (!selectedBabyId) return
+    let live = true
+    const loadContext = async () => {
+      try {
+        const response = await fetch(`/api/timeline-context?babyId=${encodeURIComponent(selectedBabyId)}`, { cache: 'no-store' })
+        if (!response.ok) throw new Error('距离上次暂时无法加载')
+        const rows = await response.json()
+        if (live) { setContext(Array.isArray(rows) ? rows : []); setContextError('') }
+      } catch { if (live) setContextError('距离上次暂时无法加载') }
     }
-
-    if (availableDates.includes(currentDateStr)) {
-      return
+    setContext([])
+    void loadContext()
+    const refresh = () => {
+      invalidateRequestCache(`timeline:${selectedBabyId}:`)
+      invalidateRequestCache(buildTimelineDatesCacheKey(selectedBabyId))
+      void fetchValidDates(selectedBabyId)
+      void fetchRecordsForDate(selectedBabyId, currentDateStr)
+      void loadContext()
     }
-
-    const newerDate = findAdjacentValidDate(availableDates, currentDateStr, 'next')
-    const olderDate = findAdjacentValidDate(availableDates, currentDateStr, 'prev')
-    const targetDateStr = newerDate ?? olderDate ?? availableDates[0]
-
-    if (!targetDateStr || targetDateStr === currentDateStr) {
-      return
-    }
-
-    setCurrentDate(dateStringToBeijingDate(targetDateStr))
-    await fetchRecordsForDate(babyId, targetDateStr)
-  }, [currentDateStr, fetchRecordsForDate, validDates])
+    window.addEventListener('baby-feed:records-updated', refresh)
+    return () => { live = false; window.removeEventListener('baby-feed:records-updated', refresh) }
+  }, [selectedBabyId, currentDateStr, fetchValidDates, fetchRecordsForDate])
 
   const prefetchDate = useCallback((babyId: string, dateStr: string) => {
     void fetchRecordsForDate(babyId, dateStr, { applyResult: false, background: true })
@@ -515,25 +407,19 @@ export default function TimelineComponent({
   useEffect(() => {
     if (!selectedBabyId) return
 
-    if (hasInitialRecords) {
+    if (hasInitialRecords && !initialRecordsConsumed.current) {
+      initialRecordsConsumed.current = true
       setRecords(initialRecords)
-      prefetchAdjacentDates(selectedBabyId, currentDateStr)
       return
     }
 
     void fetchRecordsForDate(selectedBabyId, currentDateStr)
-  }, [selectedBabyId, currentDateStr, hasInitialRecords, initialRecords, fetchRecordsForDate, prefetchAdjacentDates])
+  }, [selectedBabyId, currentDateStr, hasInitialRecords, initialRecords, fetchRecordsForDate])
 
   useEffect(() => {
     if (!selectedBabyId || isFetchingRecords) return
     prefetchAdjacentDates(selectedBabyId, currentDateStr)
   }, [selectedBabyId, currentDateStr, isFetchingRecords, prefetchAdjacentDates])
-
-  useEffect(() => {
-    if (!selectedBabyId || isFetchingRecords) return
-    if (preserveInitialDate && selectedBabyId === initialSelectedBabyId && currentDateStr === initialDate) return
-    void syncDateToNearestValid(selectedBabyId)
-  }, [currentDateStr, initialDate, initialSelectedBabyId, isFetchingRecords, preserveInitialDate, selectedBabyId, syncDateToNearestValid, validDates])
 
   useEffect(() => {
     if (!isCalendarOpen) {
@@ -581,13 +467,13 @@ export default function TimelineComponent({
         ? `/api/feeding/${deleteTarget.id}?babyId=${encodedBabyId}`
         : `/api/health/${deleteTarget.id}?babyId=${encodedBabyId}`
       const response = await fetch(endpoint, { method: 'DELETE' })
-      
+
       if (response.ok) {
         invalidateRequestCache(`timeline:${selectedBabyId}:`)
         invalidateRequestCache(buildTimelineDatesCacheKey(selectedBabyId))
-        const nextValidDates = await fetchValidDates(selectedBabyId)
-        if (nextValidDates.includes(currentDateStr)) await fetchRecordsForDate(selectedBabyId, currentDateStr)
-        else await syncDateToNearestValid(selectedBabyId, nextValidDates)
+        await fetchValidDates(selectedBabyId)
+        await fetchRecordsForDate(selectedBabyId, currentDateStr)
+        window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
       }
     } catch (error) {
       console.error('删除失败:', error)
@@ -597,10 +483,13 @@ export default function TimelineComponent({
   }
 
   const handleEditStart = useCallback((record: TimelineRecord) => {
+    setEditError('')
+    setDetails(null)
     setEditingRecord(record)
   }, [])
 
   const handleEditCancel = useCallback(() => {
+    setEditError('')
     setEditingRecord(null)
   }, [])
 
@@ -608,13 +497,14 @@ export default function TimelineComponent({
     if (!editingRecord || !selectedBabyId) return
 
     setSaving(true)
+    setEditError('')
     try {
       const isFeeding = editingRecord.recordType === 'feeding'
       const encodedBabyId = encodeURIComponent(selectedBabyId)
       const endpoint = isFeeding
         ? `/api/feeding/${editingRecord.id}?babyId=${encodedBabyId}`
         : `/api/health/${editingRecord.id}?babyId=${encodedBabyId}`
-      
+
       const response = await fetch(endpoint, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -623,19 +513,18 @@ export default function TimelineComponent({
 
       if (response.ok) {
         setEditingRecord(null)
-        window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
         invalidateRequestCache(`timeline:${selectedBabyId}:`)
         invalidateRequestCache(buildTimelineDatesCacheKey(selectedBabyId))
-        const nextValidDates = await fetchValidDates(selectedBabyId)
-        if (nextValidDates.includes(currentDateStr)) await fetchRecordsForDate(selectedBabyId, currentDateStr)
-        else await syncDateToNearestValid(selectedBabyId, nextValidDates)
+        await fetchValidDates(selectedBabyId)
+        await fetchRecordsForDate(selectedBabyId, currentDateStr)
+        window.dispatchEvent(new CustomEvent('baby-feed:records-updated'))
       } else {
         const err = await response.json()
-        alert(err.error || '保存失败')
+        setEditError(err.error || '保存失败，请重试')
       }
     } catch (error) {
       console.error('更新失败:', error)
-      alert('保存失败，请重试')
+      setEditError('保存失败，请重试')
     } finally {
       setSaving(false)
     }
@@ -717,153 +606,10 @@ export default function TimelineComponent({
     return counts
   }, [records])
 
-  const filteredRecords = useMemo(() => {
-    if (activeCategory === 'all') return records
-    return records.filter((record) => getRecordCategory(record) === activeCategory)
-  }, [records, activeCategory])
-
-  const feedingIntervalById = useMemo(() => {
-    const map = new Map<string, string>()
-    const milkFeedings = records
-      .filter(isMilkFeedingRecord)
-      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
-
-    for (let index = 1; index < milkFeedings.length; index += 1) {
-      const prevMs = new Date(milkFeedings[index - 1].startTime).getTime()
-      const currMs = new Date(milkFeedings[index].startTime).getTime()
-      const diffMinutes = Math.round((currMs - prevMs) / 60_000)
-      if (diffMinutes > 0) {
-        map.set(milkFeedings[index].id, formatDurationChinese(diffMinutes, true))
-      }
-    }
-    return map
-  }, [records])
-
-  const groupedRecords = useMemo(() => {
-    const evening: TimelineRecord[] = []
-    const afternoon: TimelineRecord[] = []
-    const morning: TimelineRecord[] = []
-    const earlyMorning: TimelineRecord[] = []
-
-    filteredRecords.forEach(record => {
-      let time: string
-      if (record.recordType === 'feeding') {
-        time = (record as FeedingRecord).startTime
-      } else {
-        const healthRecord = record as HealthRecord
-        time = getSleepRecordDisplayTime(healthRecord, currentDateStr)
-      }
-      const hour = getBeijingHour(time)
-      if (hour >= 18) {
-        evening.push(record)
-      } else if (hour >= 12) {
-        afternoon.push(record)
-      } else if (hour >= 6) {
-        morning.push(record)
-      } else {
-        earlyMorning.push(record)
-      }
-    })
-
-    return { evening, afternoon, morning, earlyMorning }
-  }, [filteredRecords, currentDateStr])
-
-  const timelineSummary = useMemo(() => {
-    let breastFeedingCount = 0
-    let breastBottleCount = 0
-    let totalBreastMilkBottleAmount = 0
-    let formulaCount = 0
-    let totalFormulaAmount = 0
-    let solidFoodCount = 0
-    let peeCount = 0
-    let poopCount = 0
-    let adGiven = false
-    let vitaminDGiven = false
-    let sleepTotalMinutes = 0
-    let sleepNightMinutes = 0
-    let sleepDaytimeMinutes = 0
-    let sleepCount = 0
-
-    records.forEach((record) => {
-      if (record.type === 'BREAST_MILK') {
-        breastFeedingCount += 1
-        return
-      }
-
-      if (record.type === 'BREAST_MILK_BOTTLE') {
-        breastBottleCount += 1
-        totalBreastMilkBottleAmount += (record as FeedingRecord).breastMilkAmount || 0
-        return
-      }
-
-      if (record.type === 'FORMULA') {
-        formulaCount += 1
-        totalFormulaAmount += (record as FeedingRecord).formulaAmount || 0
-        return
-      }
-
-      if (record.type === 'SOLID_FOOD') {
-        solidFoodCount += 1
-        return
-      }
-
-      if (record.type === 'DIAPER') {
-        const diaperType = (record as HealthRecord).diaperType || ''
-        if (diaperType === 'PEE' || diaperType === 'BOTH') {
-          peeCount += 1
-        }
-        if (diaperType === 'POOP' || diaperType === 'BOTH') {
-          poopCount += 1
-        }
-        return
-      }
-
-      if (record.type === 'AD_VITAMIN') {
-        const healthRecord = record as HealthRecord
-        if (healthRecord.adGiven) {
-          adGiven = true
-        }
-        if (healthRecord.vitaminDGiven) {
-          vitaminDGiven = true
-        }
-      }
-
-    })
-
-    // 与统计页同口径（醒来日）：昨夜整段夜睡 + 当天白天小睡
-    const sleepCycleDay = buildSleepCycleDays(
-      records
-        .filter((record): record is HealthRecord & { sleepStartTime: string } => record.recordType === 'health' && record.type === 'SLEEP' && Boolean((record as HealthRecord).sleepStartTime))
-        .map((record) => ({
-          id: record.id,
-          startTime: record.sleepStartTime,
-          endTime: record.sleepEndTime ?? null,
-          quality: record.sleepQuality ?? null,
-          notes: record.notes ?? null,
-        })),
-    ).find(day => day.date === currentDateStr) ?? null
-    sleepTotalMinutes = sleepCycleDay?.totalMinutes ?? 0
-    sleepNightMinutes = sleepCycleDay?.nightMinutes ?? 0
-    sleepDaytimeMinutes = sleepCycleDay?.daytimeMinutes ?? 0
-    sleepCount = sleepCycleDay?.sleepCount ?? 0
-
-    return {
-      breastFeedingCount,
-      breastBottleCount,
-      totalBreastMilkBottleAmount,
-      formulaCount,
-      totalFormulaAmount,
-      solidFoodCount,
-      peeCount,
-      poopCount,
-      adGiven,
-      vitaminDGiven,
-      sleepTotalMinutes,
-      sleepNightMinutes,
-      sleepDaytimeMinutes,
-      sleepCount,
-    }
-  }, [records, currentDateStr])
+  const onDetails = useCallback((record: DetailRecord, date: string) => setDetails({ record, date }), [])
+  const closeDetails = useCallback(() => setDetails(null), [])
+  const intervalById = useMemo(() => timelineIntervals([...context, ...timelineContext(records)]), [context, records])
+  const readOnly = babies.find(baby => baby.id === selectedBabyId)?.role === 'VIEWER'
 
   if (loading) {
     return (
@@ -887,7 +633,6 @@ export default function TimelineComponent({
     )
   }
 
-  const { evening, afternoon, morning, earlyMorning } = groupedRecords
   const previousValidDate = findAdjacentValidDate(validDates, currentDateStr, 'prev')
   const nextValidDate = findAdjacentValidDate(validDates, currentDateStr, 'next')
   const categoryTabs: { key: TimelineCategory; label: string }[] = [
@@ -901,7 +646,7 @@ export default function TimelineComponent({
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-4 py-3.5 space-y-3.5">
 
-      <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80">
+      <div className="px-1 py-1">
         <div className="flex items-center justify-between gap-2">
           <button
             onClick={goToPreviousDay}
@@ -1027,160 +772,20 @@ export default function TimelineComponent({
         </div>
       </div>
 
-      <div className="bg-white rounded-card p-3 shadow-card border border-orange-100/80 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="font-bold text-foreground text-sm">当日概览</h3>
-          <div className="flex items-center gap-1.5">
-            <span
-              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                timelineSummary.adGiven
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                  : 'bg-stone-50 text-stone-400 border-stone-200/80'
-              }`}
-            >
-              AD {timelineSummary.adGiven ? '已补' : '未补'}
-            </span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                timelineSummary.vitaminDGiven
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                  : 'bg-stone-50 text-stone-400 border-stone-200/80'
-              }`}
-            >
-              维D {timelineSummary.vitaminDGiven ? '已补' : '未补'}
-            </span>
-            {timelineSummary.solidFoodCount > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">
-                辅食 {timelineSummary.solidFoodCount}次
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div className="rounded-element bg-pink-50/50 border border-pink-100/80 px-2.5 py-2">
-            <p className="text-[11px] font-semibold text-pink-600">母乳</p>
-            <p className="text-lg font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
-              {timelineSummary.breastFeedingCount + timelineSummary.breastBottleCount}
-              <span className="text-xs font-medium text-stone-500 ml-0.5">次</span>
-            </p>
-            <p className="text-[10px] text-stone-500 leading-tight mt-0.5 truncate">
-              亲喂 {timelineSummary.breastFeedingCount}次
-            </p>
-            {timelineSummary.breastBottleCount > 0 && (
-              <p className="text-[10px] text-pink-600/80 leading-tight truncate">
-                瓶喂 {timelineSummary.breastBottleCount}次 · {timelineSummary.totalBreastMilkBottleAmount}ml
-              </p>
-            )}
-          </div>
-          <div className="rounded-element bg-sage-50/50 border border-sage-100/80 px-2.5 py-2">
-            <p className="text-[11px] font-semibold text-sage-600">奶粉</p>
-            <p className="text-lg font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
-              {timelineSummary.totalFormulaAmount}
-              <span className="text-xs font-medium text-stone-500 ml-0.5">ml</span>
-            </p>
-            <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
-              共喂 {timelineSummary.formulaCount}次
-            </p>
-          </div>
-          <div className="rounded-element bg-plum-50/50 border border-plum-100/80 px-2.5 py-2">
-            <p className="text-[11px] font-semibold text-plum-600">睡眠</p>
-            <p className="text-lg font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
-              {timelineSummary.sleepTotalMinutes > 0
-                ? formatDurationChinese(timelineSummary.sleepTotalMinutes, true)
-                : '0分'}
-            </p>
-            <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
-              共 {timelineSummary.sleepCount}段
-            </p>
-            <p className="text-[10px] text-stone-400 leading-tight mt-0.5 tabular-nums">
-              昨夜 {timelineSummary.sleepNightMinutes ? formatDurationChinese(timelineSummary.sleepNightMinutes, true) : '—'}
-              <span className="text-stone-300"> · </span>
-              小睡 {timelineSummary.sleepDaytimeMinutes ? formatDurationChinese(timelineSummary.sleepDaytimeMinutes, true) : '—'}
-            </p>
-          </div>
-          <div className="rounded-element bg-amber-50/50 border border-amber-100/80 px-2.5 py-2">
-            <p className="text-[11px] font-semibold text-amber-600">大小便</p>
-            <p className="text-base font-extrabold text-foreground tabular-nums leading-tight mt-0.5">
-              小便 {timelineSummary.peeCount} · 大便 {timelineSummary.poopCount}
-            </p>
-            <p className="text-[10px] text-stone-500 leading-tight mt-0.5">
-              当日合计次数
-            </p>
-          </div>
-        </div>
+      <div className="sticky top-[env(safe-area-inset-top,0px)] z-20 -mx-1 flex items-center gap-1.5 overflow-x-auto bg-[color:var(--surface-glass)] px-1 py-2 backdrop-blur-md md:top-14" aria-label="记录分类">
+        {categoryTabs.map(tab => <button key={tab.key} type="button" aria-pressed={activeCategory === tab.key} onClick={() => setActiveCategory(tab.key)} className={`inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-medium ${activeCategory === tab.key ? 'bg-brand-500 text-white' : 'bg-transparent text-foreground-muted'}`}><span>{tab.label}</span><span className="text-[10px] opacity-75">{(loadedCounts || categoryCounts)[tab.key]}</span></button>)}
+        {isFetchingRecords && <span className="ml-auto shrink-0 text-xs text-foreground-muted">加载中…</span>}
       </div>
-
-      <div className="bg-white rounded-card shadow-card border border-orange-100/80">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-3 pb-1.5 border-b border-orange-100/60">
-          <div className="flex items-center gap-1.5 overflow-x-auto mobile-scroll-row">
-            {categoryTabs.map((tab) => {
-              const isActive = activeCategory === tab.key
-              const count = categoryCounts[tab.key]
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveCategory(tab.key)}
-                  className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                    isActive
-                      ? 'bg-brand-500 text-white shadow-sm'
-                      : 'bg-orange-50/70 text-stone-600 hover:bg-orange-100/70'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span className={`text-[10px] ${isActive ? 'text-white/90' : 'text-stone-400'}`}>
-                    {count}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-          {isFetchingRecords && (
-            <div className="inline-flex items-center gap-1.5 text-xs text-brand-500">
-              <span className="inline-block h-2 w-2 rounded-full bg-brand-500 animate-pulse" />
-              加载中...
-            </div>
-          )}
-        </div>
-
-        <div className={isFetchingRecords ? 'opacity-70 transition-opacity' : 'transition-opacity'}>
-          {records.length === 0 ? (
-            <div className="text-center py-10 text-stone-500">
-              <p>这一天没有记录</p>
-            </div>
-          ) : filteredRecords.length === 0 ? (
-            <div className="text-center py-10 text-stone-500">
-              <p className="text-sm">当前分类下没有记录</p>
-              <button
-                type="button"
-                onClick={() => setActiveCategory('all')}
-                className="mt-2 text-xs font-semibold text-brand-600 hover:text-brand-500"
-              >
-                查看全部 {records.length} 条记录
-              </button>
-            </div>
-          ) : (
-            <div>
-              <TimelineRecordSection label="晚上" timeRange="18:00-23:59" records={evening} viewingDateStr={currentDateStr} feedingIntervalById={feedingIntervalById} onEdit={handleEditStart} onDelete={handleDeleteClick} menuOpenId={recordMenuOpenId} onMenuToggle={setRecordMenuOpenId} />
-              <TimelineRecordSection label="下午" timeRange="12:00-17:59" records={afternoon} viewingDateStr={currentDateStr} feedingIntervalById={feedingIntervalById} onEdit={handleEditStart} onDelete={handleDeleteClick} menuOpenId={recordMenuOpenId} onMenuToggle={setRecordMenuOpenId} />
-              <TimelineRecordSection label="上午" timeRange="06:00-11:59" records={morning} viewingDateStr={currentDateStr} feedingIntervalById={feedingIntervalById} onEdit={handleEditStart} onDelete={handleDeleteClick} menuOpenId={recordMenuOpenId} onMenuToggle={setRecordMenuOpenId} />
-              <TimelineRecordSection label="凌晨" timeRange="00:00-05:59" records={earlyMorning} viewingDateStr={currentDateStr} feedingIntervalById={feedingIntervalById} onEdit={handleEditStart} onDelete={handleDeleteClick} menuOpenId={recordMenuOpenId} onMenuToggle={setRecordMenuOpenId} />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {recordMenuOpenId && (
-        <div className="fixed inset-0 z-10" onClick={() => setRecordMenuOpenId(null)} />
-      )}
+      {contextError && <p className="text-xs text-foreground-muted">{contextError}</p>}
+      {selectedBabyId && <TimelineDayList key={`${selectedBabyId}:${currentDateStr}`} babyId={selectedBabyId} date={currentDateStr} records={records as DetailRecord[]} validDates={validDates} category={activeCategory} context={context} readOnly={readOnly} onDetails={onDetails} onEdit={record => handleEditStart(record as TimelineRecord)} onDelete={handleDeleteClick} fetchDay={fetchTimelineRecords} onCounts={setLoadedCounts}/>}
+      {details && <TimelineRecordDetails record={details.record} date={details.date} interval={intervalById.get(details.record.id)} readOnly={readOnly} onClose={closeDetails} onEdit={() => handleEditStart(details.record as TimelineRecord)}/>}
 
       {deleteTarget && (
         <DeleteConfirmDialog onConfirm={handleDeleteConfirm} onCancel={() => setDeleteTarget(null)} />
       )}
 
       {editingRecord && (
-        <TimelineEditRecordModal record={editingRecord} onSave={handleEditSave} onCancel={handleEditCancel} saving={saving} />
+        <TimelineEditRecordModal record={editingRecord} onSave={handleEditSave} onCancel={handleEditCancel} saving={saving} errorMessage={editError} />
       )}
     </div>
   )
